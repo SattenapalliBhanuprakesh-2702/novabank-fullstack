@@ -1,0 +1,217 @@
+import { useEffect, useState } from "react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react";
+import { apiRequest } from "../api/client";
+
+export default function Transfers({ onComplete }) {
+  const [accounts, setAccounts] = useState([]);
+  const [mode, setMode] = useState("transfer");
+  const [fromId, setFromId] = useState("");
+  const [toId, setToId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [status, setStatus] = useState({ type: "", message: "" });
+  const [loading, setLoading] = useState(false);
+
+  async function loadAccounts() {
+    try {
+      const data = await apiRequest("/me/accounts");
+      setAccounts(data);
+      if (data.length > 0 && !fromId) {
+        setFromId(String(data[0].account_id));
+      }
+    } catch (err) {
+      setStatus({ type: "error", message: err.message });
+    }
+  }
+
+  useEffect(() => {
+    loadAccounts();
+  }, []);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setStatus({ type: "", message: "" });
+    setLoading(true);
+
+    try {
+      if (mode === "transfer") {
+        const res = await apiRequest("/transfers", {
+          method: "POST",
+          body: JSON.stringify({
+            from_account_id: Number(fromId),
+            to_account_id: Number(toId),
+            amount: Number(amount),
+            description: description || "Online transfer",
+          }),
+        });
+        setStatus({
+          type: "success",
+          message: `Transfer completed! Ref: ${res.reference_id}`,
+        });
+      } else {
+        const endpoint =
+          mode === "deposit"
+            ? `/accounts/${fromId}/deposit`
+            : `/accounts/${fromId}/withdraw`;
+        const res = await apiRequest(endpoint, {
+          method: "POST",
+          body: JSON.stringify({
+            amount: Number(amount),
+            description:
+              description ||
+              (mode === "deposit" ? "Online deposit" : "Online withdrawal"),
+          }),
+        });
+        setStatus({
+          type: "success",
+          message: `${
+            mode === "deposit" ? "Deposit" : "Withdrawal"
+          } successful! Ref: ${res.reference_id} | New Balance: $${Number(
+            res.new_balance
+          ).toFixed(2)}`,
+        });
+      }
+
+      setAmount("");
+      setDescription("");
+      setToId("");
+      await loadAccounts();
+      if (onComplete) onComplete();
+    } catch (err) {
+      setStatus({ type: "error", message: err.message });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="page-content">
+      <div className="page-header">
+        <div>
+          <h1>Move Money</h1>
+          <p className="subtitle">
+            Send deadlock-safe transfers, add funds, or withdraw cash
+          </p>
+        </div>
+      </div>
+
+      <div className="panel form-panel">
+        <div className="role-switch">
+          <button
+            type="button"
+            className={`role-btn ${mode === "transfer" ? "active" : ""}`}
+            onClick={() => {
+              setMode("transfer");
+              setStatus({ type: "", message: "" });
+            }}
+          >
+            <ArrowLeftRight size={15} />
+            <span>Transfer</span>
+          </button>
+          <button
+            type="button"
+            className={`role-btn ${mode === "deposit" ? "active" : ""}`}
+            onClick={() => {
+              setMode("deposit");
+              setStatus({ type: "", message: "" });
+            }}
+          >
+            <ArrowDownLeft size={15} />
+            <span>Deposit</span>
+          </button>
+          <button
+            type="button"
+            className={`role-btn ${mode === "withdraw" ? "active" : ""}`}
+            onClick={() => {
+              setMode("withdraw");
+              setStatus({ type: "", message: "" });
+            }}
+          >
+            <ArrowUpRight size={15} />
+            <span>Withdraw</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="from-account">
+            {mode === "deposit" ? "Target Account" : "Source Account"}
+          </label>
+          <select
+            id="from-account"
+            required
+            value={fromId}
+            onChange={(e) => setFromId(e.target.value)}
+          >
+            {accounts.map((acc) => (
+              <option key={acc.account_id} value={acc.account_id}>
+                #{acc.account_id} — {acc.account_type.toUpperCase()} ($
+                {Number(acc.balance).toFixed(2)}) [{acc.status}]
+              </option>
+            ))}
+          </select>
+
+          {mode === "transfer" && (
+            <>
+              <label htmlFor="to-account">Destination Account ID</label>
+              <input
+                id="to-account"
+                type="number"
+                required
+                min="1"
+                placeholder="Enter recipient account ID (e.g. 2)"
+                value={toId}
+                onChange={(e) => setToId(e.target.value)}
+              />
+            </>
+          )}
+
+          <label htmlFor="txn-amount">Amount ($)</label>
+          <input
+            id="txn-amount"
+            type="number"
+            required
+            min="0.01"
+            step="0.01"
+            placeholder="100.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+
+          <label htmlFor="txn-desc">Description (optional)</label>
+          <input
+            id="txn-desc"
+            type="text"
+            maxLength={200}
+            placeholder="e.g. Rent, Savings top-up"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+
+          {status.message && (
+            <div
+              className={`alert ${
+                status.type === "success" ? "alert-ok" : "alert-err"
+              }`}
+            >
+              {status.message}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={loading || accounts.length === 0}
+          >
+            {loading
+              ? "Processing..."
+              : mode === "transfer"
+              ? "Send Transfer"
+              : mode === "deposit"
+              ? "Deposit Funds"
+              : "Withdraw Funds"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

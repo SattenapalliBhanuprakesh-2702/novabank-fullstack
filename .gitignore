@@ -1,0 +1,12 @@
+@"
+.env
+backend/.env
+frontend/.env
+.venv/
+backend/.venv/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+"@ | Set-Content -Path .gitignore -Encoding utf8
