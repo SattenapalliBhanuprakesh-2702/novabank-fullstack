@@ -1,43 +1,60 @@
+-- ==========================================
+-- NovaBank OLTP Database Schema (PostgreSQL)
+-- ==========================================
+
+-- 1. Branches
 CREATE TABLE IF NOT EXISTS branches (
-    branch_id SERIAL PRIMARY KEY,
-    branch_code VARCHAR(20) UNIQUE NOT NULL,
+    branch_id   SERIAL PRIMARY KEY,
+    branch_code VARCHAR(20) NOT NULL UNIQUE,
     branch_name VARCHAR(100) NOT NULL,
-    city VARCHAR(100),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    city        VARCHAR(100),
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS customers (
-    customer_id SERIAL PRIMARY KEY,
-    full_name VARCHAR(120) NOT NULL,
-    email VARCHAR(150) UNIQUE NOT NULL,
-    phone VARCHAR(30),
+-- 2. Admin Users
+CREATE TABLE IF NOT EXISTS admin_users (
+    admin_id      SERIAL PRIMARY KEY,
+    full_name     VARCHAR(120) NOT NULL,
+    email         VARCHAR(150) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    role VARCHAR(20) DEFAULT 'customer',
-    branch_id INT REFERENCES branches(branch_id),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    role          VARCHAR(30) DEFAULT 'admin',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 3. Customers
+CREATE TABLE IF NOT EXISTS customers (
+    customer_id   SERIAL PRIMARY KEY,
+    full_name     VARCHAR(120) NOT NULL,
+    email         VARCHAR(150) NOT NULL UNIQUE,
+    phone         VARCHAR(30),
+    password_hash TEXT NOT NULL,
+    role          VARCHAR(20) DEFAULT 'customer',
+    branch_id     INTEGER REFERENCES branches(branch_id),
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    kyc_status    VARCHAR(20) DEFAULT 'verified'
+);
+
+-- 4. Accounts
 CREATE TABLE IF NOT EXISTS accounts (
-    account_id SERIAL PRIMARY KEY,
-    customer_id INT NOT NULL REFERENCES customers(customer_id) ON DELETE CASCADE,
-    account_number VARCHAR(32) UNIQUE NOT NULL,
-    account_type VARCHAR(30) DEFAULT 'savings',
-    balance NUMERIC(14, 2) DEFAULT 0.00,
-    status VARCHAR(20) DEFAULT 'active',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    account_id     SERIAL PRIMARY KEY,
+    customer_id    INTEGER NOT NULL REFERENCES customers(customer_id) ON DELETE CASCADE,
+    account_number VARCHAR(32) NOT NULL UNIQUE,
+    account_type   VARCHAR(30) DEFAULT 'savings',
+    balance        NUMERIC(14, 2) DEFAULT 0.00,
+    status         VARCHAR(20) DEFAULT 'active',
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    branch_id      INTEGER REFERENCES branches(branch_id)
 );
 
+-- 5. Transactions
 CREATE TABLE IF NOT EXISTS transactions (
     transaction_id SERIAL PRIMARY KEY,
-    account_id INT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
-    txn_type VARCHAR(30) NOT NULL,
-    amount NUMERIC(14, 2) NOT NULL,
+    account_id     INTEGER NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    txn_type       VARCHAR(30) NOT NULL,
+    amount         NUMERIC(14, 2) NOT NULL,
     reference_code VARCHAR(64),
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    description    TEXT,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reference_id   VARCHAR(64),
+    txn_timestamp  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-
--- Seed the default branch required by POST /auth/register
-INSERT INTO branches (branch_code, branch_name, city)
-VALUES ('NB001', 'NovaBank Main Branch', 'Guntur')
-ON CONFLICT (branch_code) DO NOTHING;
