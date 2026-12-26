@@ -13,6 +13,14 @@ export default function Profile() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+
+  const [pwForm, setPwForm] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+  const [pwLoading, setPwLoading] = useState(false);
+
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
 
@@ -112,6 +120,50 @@ export default function Profile() {
       setStatus({ type: "error", message: String(err.message || err) });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    setStatus({ type: "", message: "" });
+
+    if (pwForm.new_password.length < 8) {
+      setStatus({
+        type: "error",
+        message: "New password must be at least 8 characters long.",
+      });
+      return;
+    }
+    if (pwForm.new_password !== pwForm.confirm_password) {
+      setStatus({
+        type: "error",
+        message: "New password and confirmation do not match.",
+      });
+      return;
+    }
+
+    setPwLoading(true);
+    try {
+      await apiRequest("/me/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: pwForm.current_password,
+          new_password: pwForm.new_password,
+        }),
+      });
+      setPwForm({
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      });
+      setStatus({
+        type: "success",
+        message: "Password updated successfully!",
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setPwLoading(false);
     }
   }
 
@@ -275,6 +327,50 @@ export default function Profile() {
             </ul>
           </div>
         )}
+      </div>
+
+      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+        <h3>Change Password</h3>
+        <form onSubmit={handleChangePassword}>
+          <label htmlFor="current-password">Current Password</label>
+          <input
+            id="current-password"
+            type="password"
+            required
+            value={pwForm.current_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, current_password: e.target.value })
+            }
+          />
+
+          <label htmlFor="new-password">New Password (min 8 chars)</label>
+          <input
+            id="new-password"
+            type="password"
+            required
+            minLength={8}
+            value={pwForm.new_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, new_password: e.target.value })
+            }
+          />
+
+          <label htmlFor="confirm-password">Confirm New Password</label>
+          <input
+            id="confirm-password"
+            type="password"
+            required
+            minLength={8}
+            value={pwForm.confirm_password}
+            onChange={(e) =>
+              setPwForm({ ...pwForm, confirm_password: e.target.value })
+            }
+          />
+
+          <button type="submit" className="btn-primary" disabled={pwLoading}>
+            {pwLoading ? "Updating..." : "Update Password"}
+          </button>
+        </form>
       </div>
     </div>
   );

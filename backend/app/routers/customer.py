@@ -308,3 +308,57 @@ def update_account_limit(
             details=f"Account #{account_id} daily limit set to ${payload.daily_limit:,.2f}",
         )
         return updated
+
+
+from app.security import hash_password, verify_password
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/me/change-password")
+def change_password(
+    payload: ChangePasswordRequest, user: dict = Depends(parse_token)
+):
+    if user["role"] != "customer":
+        raise HTTPException(status_code=403, detail="Customer access required")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must be different from current password",
+        )
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT password_hash FROM customers WHERE customer_id = %s",
+            (user["user_id"],),
+        )
+        cust = cur.fetchone()
+        if not cust or not verify_password(
+            payload.current_password, cust["password_hash"]
+        ):
+            raise HTTPException(
+                status_code=400, detail="Current password is incorrect"
+            )
+
+        cur.execute(
+            """
+            UPDATE customers
+            SET password_hash = %s
+            WHERE customer_id = %s
+            """,
+            (hash_password(payload.new_password), user["user_id"]),
+        )
+        conn.commit()
+
+    log_audit(
+        actor_id=user["user_id"],
+        actor_role="customer",
+        action="PASSWORD_CHANGED",
+        target_type="customer",
+        target_id=user["user_id"],
+        details="Customer changed their account password",
+    )
+    return {"status": "password_updated"}
