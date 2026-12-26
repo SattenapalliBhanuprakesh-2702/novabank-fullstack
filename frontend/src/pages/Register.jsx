@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
@@ -14,9 +14,18 @@ export default function Register({ onSwitchToLogin }) {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [otpLoading, setOtpLoading] = useState(false);
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -24,6 +33,7 @@ export default function Register({ onSwitchToLogin }) {
       setOtpSent(false);
       setEmailVerified(false);
       setOtp("");
+      setCooldown(0);
     }
   }
 
@@ -40,6 +50,7 @@ export default function Register({ onSwitchToLogin }) {
         body: JSON.stringify({ email: form.email.trim() }),
       });
       setOtpSent(true);
+      setCooldown(60);
       setStatus({
         type: "success",
         message: `Verification code sent to ${form.email.trim()}. Check your inbox!`,
@@ -70,6 +81,7 @@ export default function Register({ onSwitchToLogin }) {
         }),
       });
       setEmailVerified(true);
+      setCooldown(0);
       setStatus({
         type: "success",
         message: "Email verified! You can now create your account.",
@@ -152,10 +164,16 @@ export default function Register({ onSwitchToLogin }) {
                   type="button"
                   className="btn-primary"
                   onClick={handleSendOtp}
-                  disabled={otpLoading || !form.email.trim()}
+                  disabled={otpLoading || !form.email.trim() || cooldown > 0}
                   style={{ width: "auto", whiteSpace: "nowrap" }}
                 >
-                  {otpLoading ? "Sending..." : otpSent ? "Resend" : "Send OTP"}
+                  {otpLoading
+                    ? "Sending..."
+                    : cooldown > 0
+                    ? `Resend (${cooldown}s)`
+                    : otpSent
+                    ? "Resend"
+                    : "Send OTP"}
                 </button>
               )}
             </div>

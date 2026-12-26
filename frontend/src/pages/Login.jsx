@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShieldCheck, Wallet } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -8,16 +8,27 @@ export default function Login({ onSwitchToRegister }) {
   const [role, setRole] = useState("customer");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState("login"); // "login" | "forgot" | "reset"
+  // "login" | "forgot" | "verify_otp" | "new_password"
+  const [mode, setMode] = useState("login");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   function resetToLogin(keepMessage = false) {
     setMode("login");
     setOtp("");
     setNewPassword("");
+    setCooldown(0);
     if (!keepMessage) setStatus({ type: "", message: "" });
   }
 
@@ -42,7 +53,11 @@ export default function Login({ onSwitchToRegister }) {
   }
 
   async function handleSendResetOtp(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    if (!email.trim()) {
+      setStatus({ type: "error", message: "Please enter your email address." });
+      return;
+    }
     setStatus({ type: "", message: "" });
     setLoading(true);
 
@@ -51,12 +66,38 @@ export default function Login({ onSwitchToRegister }) {
         method: "POST",
         body: JSON.stringify({ email: email.trim() }),
       });
-      setMode("reset");
+      setMode("verify_otp");
+      setCooldown(60);
       setStatus({
         type: "success",
         message:
           data.message ||
           "If that email is registered, a verification code has been sent.",
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyResetOtp(e) {
+    e.preventDefault();
+    setStatus({ type: "", message: "" });
+    setLoading(true);
+
+    try {
+      await apiRequest("/auth/verify-reset-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          otp: otp.trim(),
+        }),
+      });
+      setMode("new_password");
+      setStatus({
+        type: "success",
+        message: "OTP verified! Please enter your new password.",
       });
     } catch (err) {
       setStatus({ type: "error", message: String(err.message || err) });
@@ -256,14 +297,14 @@ export default function Login({ onSwitchToRegister }) {
           </>
         )}
 
-        {mode === "reset" && (
+        {mode === "verify_otp" && (
           <>
-            <h2 style={{ textAlign: "center" }}>Set New Password</h2>
+            <h2 style={{ textAlign: "center" }}>Verify Code</h2>
             <p className="subtitle" style={{ textAlign: "center" }}>
               Enter the 6-digit code sent to {email}
             </p>
 
-            <form onSubmit={handleResetPassword}>
+            <form onSubmit={handleVerifyResetOtp}>
               <label htmlFor="reset-otp">6-Digit Verification Code</label>
               <input
                 id="reset-otp"
@@ -275,6 +316,60 @@ export default function Login({ onSwitchToRegister }) {
                 onChange={(e) => setOtp(e.target.value)}
               />
 
+              {status.message && (
+                <div
+                  className={`alert ${
+                    status.type === "success" ? "alert-ok" : "alert-err"
+                  }`}
+                >
+                  {status.message}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={loading || otp.trim().length !== 6}
+              >
+                {loading ? "Verifying..." : "Verify Code"}
+              </button>
+            </form>
+
+            <div className="auth-footer">
+              {cooldown > 0 ? (
+                <span style={{ opacity: 0.75 }}>
+                  Resend code in {cooldown}s
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="link-btn"
+                  disabled={loading}
+                  onClick={handleSendResetOtp}
+                >
+                  Resend code
+                </button>
+              )}
+              {" · "}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => resetToLogin(false)}
+              >
+                Back to Sign in
+              </button>
+            </div>
+          </>
+        )}
+
+        {mode === "new_password" && (
+          <>
+            <h2 style={{ textAlign: "center" }}>Set New Password</h2>
+            <p className="subtitle" style={{ textAlign: "center" }}>
+              Create a new password for {email}
+            </p>
+
+            <form onSubmit={handleResetPassword}>
               <label htmlFor="reset-password">New Password</label>
               <input
                 id="reset-password"
@@ -301,17 +396,6 @@ export default function Login({ onSwitchToRegister }) {
             </form>
 
             <div className="auth-footer">
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setMode("forgot");
-                  setStatus({ type: "", message: "" });
-                }}
-              >
-                Resend code
-              </button>
-              {" · "}
               <button
                 type="button"
                 className="link-btn"

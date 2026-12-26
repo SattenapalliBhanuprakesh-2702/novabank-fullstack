@@ -278,3 +278,74 @@ def reset_password(payload: ResetPasswordRequest):
         conn.commit()
 
     return {"status": "password_reset", "message": "Password updated successfully."}
+
+
+class VerifyResetOtpRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
+
+
+@router.post("/verify-reset-otp")
+def verify_reset_otp(payload: VerifyResetOtpRequest):
+    email = payload.email.strip().lower()
+    otp_hashed = hash_otp(payload.otp)
+    now_utc = datetime.now(timezone.utc)
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, otp_hash, expires_at, COALESCE(attempts, 0) AS attempts
+            FROM email_otps
+            WHERE email = %s
+              AND purpose = 'password_reset'
+              AND used = FALSE
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (email,),
+        )
+        otp_row = cur.fetchone()
+        if not otp_row:
+            raise HTTPException(
+                status_code=400,
+                detail="No active reset code found. Please request a new one.",
+            )
+
+        expires_at = otp_row["expires_at"]
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at < now_utc:
+            raise HTTPException(status_code=400, detail="Verification code expired")
+
+        if otp_row["attempts"] >= MAX_OTP_ATTEMPTS:
+            cur.execute("UPDATE email_otps SET used = TRUE WHERE id = %s", (otp_row["id"],))
+            conn.commit()
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed attempts. Please request a new code.",
+            )
+
+        if otp_row["otp_hash"] != otp_hashed:
+            new_attempts = otp_row["attempts"] + 1
+            if new_attempts >= MAX_OTP_ATTEMPTS:
+                cur.execute(
+                    "UPDATE email_otps SET attempts = %s, used = TRUE WHERE id = %s",
+                    (new_attempts, otp_row["id"]),
+                )
+                conn.commit()
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many failed attempts. Code invalidated. Please request a new one.",
+                )
+            cur.execute(
+                "UPDATE email_otps SET attempts = %s WHERE id = %s",
+                (new_attempts, otp_row["id"]),
+            )
+            conn.commit()
+            remaining = MAX_OTP_ATTEMPTS - new_attempts
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid verification code. {remaining} attempts remaining.",
+            )
+
+    return {"status": "verified", "email": email}
