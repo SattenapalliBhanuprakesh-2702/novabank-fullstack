@@ -70,7 +70,7 @@ def send_welcome_email(to_email: str, full_name: str, account_number: str) -> No
             f"Welcome to NovaBank! Your new Savings account has been opened and verified.\n\n"
             f"Account Number: {account_number}\n"
             f"Opening Bonus:  $1,000.00\n\n"
-            f"You can sign in anytime at https://bhanuprakash.me.\n\n"
+            f"You can sign in anytime at https://novabank-fullstack.amplify.app\n\n"
             f"— NovaBank"
         ),
     )
