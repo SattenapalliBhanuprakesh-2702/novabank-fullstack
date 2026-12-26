@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
 from app.database import get_conn
-from app.email_service import generate_otp, hash_otp, otp_expiry, send_otp_email
+from app.email_service import generate_otp, hash_otp, otp_expiry, send_otp_email, send_security_alert_email
 from app.security import parse_token
 
 router = APIRouter(tags=["Profile"])
@@ -183,7 +183,7 @@ def request_email_change_otp(
 
 @router.post("/me/email/verify-otp")
 def verify_email_change_otp(
-    payload: EmailOtpVerify, user: dict = Depends(parse_token)
+    payload: EmailOtpVerify, background_tasks: BackgroundTasks, user: dict = Depends(parse_token)
 ):
     _require_customer(user)
     new_email = payload.new_email.strip().lower()
@@ -275,6 +275,19 @@ def verify_email_change_otp(
             (new_email, user["user_id"]),
         )
         conn.commit()
+
+        background_tasks.add_task(
+            send_security_alert_email,
+            old_email,
+            "Email Address Changed",
+            f"Your NovaBank email was changed from {old_email} to {new_email}.",
+        )
+        background_tasks.add_task(
+            send_security_alert_email,
+            new_email,
+            "Email Address Updated",
+            f"Your NovaBank email is now set to {new_email}.",
+        )
 
         return {
             "status": "updated",

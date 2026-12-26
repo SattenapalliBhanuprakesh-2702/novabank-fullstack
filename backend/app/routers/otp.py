@@ -3,7 +3,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
 from app.database import get_conn
-from app.email_service import generate_otp, hash_otp, otp_expiry, send_otp_email
+from app.email_service import generate_otp, hash_otp, otp_expiry, send_otp_email, send_security_alert_email
 
 router = APIRouter(prefix="/auth", tags=["OTP Verification"])
 
@@ -208,7 +208,7 @@ def forgot_password(payload: ForgotPasswordRequest, background_tasks: Background
 
 
 @router.post("/reset-password")
-def reset_password(payload: ResetPasswordRequest):
+def reset_password(payload: ResetPasswordRequest, background_tasks: BackgroundTasks):
     email = payload.email.strip().lower()
     otp_hashed = hash_otp(payload.otp)
     now_utc = datetime.now(timezone.utc)
@@ -277,6 +277,12 @@ def reset_password(payload: ResetPasswordRequest):
         )
         conn.commit()
 
+    background_tasks.add_task(
+        send_security_alert_email,
+        email,
+        "Password Changed",
+        "Your NovaBank password was reset using a verified OTP code.",
+    )
     return {"status": "password_reset", "message": "Password updated successfully."}
 
 

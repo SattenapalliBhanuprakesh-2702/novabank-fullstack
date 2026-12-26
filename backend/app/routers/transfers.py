@@ -1,9 +1,10 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.database import get_conn
+from app.email_service import send_transaction_alert_email
 from app.security import parse_token
 
 router = APIRouter(tags=["Transfers"])
@@ -21,7 +22,11 @@ class TransferRequest(BaseModel):
 
 
 @router.post("/transfers")
-def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
+def transfer(
+    payload: TransferRequest,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(parse_token),
+):
     with get_conn() as conn, conn.cursor() as cur:
         to_account_id = payload.to_account_id
         if to_account_id is None:
@@ -67,10 +72,11 @@ def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
 
         cur.execute(
             """
-            SELECT account_id, customer_id, balance, status
-            FROM accounts
-            WHERE account_id IN (%s, %s)
-            FOR UPDATE
+            SELECT a.account_id, a.customer_id, a.balance, a.status, c.email
+            FROM accounts a
+            JOIN customers c ON c.customer_id = a.customer_id
+            WHERE a.account_id IN (%s, %s)
+            FOR UPDATE OF a
             """,
             (first_id, second_id),
         )
@@ -92,13 +98,17 @@ def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
             raise HTTPException(status_code=400, detail="Insufficient balance")
 
         cur.execute(
-            "UPDATE accounts SET balance = balance - %s WHERE account_id = %s",
+            "UPDATE accounts SET balance = balance - %s WHERE account_id = %s RETURNING balance",
             (payload.amount, src["account_id"]),
         )
+        src_new_bal = cur.fetchone()["balance"]
+
         cur.execute(
-            "UPDATE accounts SET balance = balance + %s WHERE account_id = %s",
+            "UPDATE accounts SET balance = balance + %s WHERE account_id = %s RETURNING balance",
             (payload.amount, dst["account_id"]),
         )
+        dst_new_bal = cur.fetchone()["balance"]
+
         cur.execute(
             """
             INSERT INTO transactions (account_id, txn_type, amount, reference_id, description)
@@ -114,6 +124,27 @@ def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
             (dst["account_id"], payload.amount, ref, payload.description),
         )
         conn.commit()
+
+        # Email receipts for both sender and receiver
+        background_tasks.add_task(
+            send_transaction_alert_email,
+            src["email"],
+            "Transfer Sent (Debit)",
+            payload.amount,
+            ref,
+            src_new_bal,
+            payload.description or "",
+        )
+        background_tasks.add_task(
+            send_transaction_alert_email,
+            dst["email"],
+            "Transfer Received (Credit)",
+            payload.amount,
+            ref,
+            dst_new_bal,
+            payload.description or "",
+        )
+
         return {
             "reference_id": ref,
             "status": "completed",

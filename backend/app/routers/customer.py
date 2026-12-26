@@ -1,7 +1,8 @@
 import uuid
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from app.database import get_conn
+from app.email_service import send_transaction_alert_email
 from app.schemas import AmountRequest
 from app.security import parse_token
 
@@ -51,11 +52,22 @@ def get_transactions(account_id: int, user: dict = Depends(parse_token)):
 
 
 @router.post("/accounts/{account_id}/deposit")
-def deposit(account_id: int, payload: AmountRequest, user: dict = Depends(parse_token)):
+def deposit(
+    account_id: int,
+    payload: AmountRequest,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(parse_token),
+):
     ref = f"DEP-{uuid.uuid4().hex[:8].upper()}"
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT account_id, customer_id, balance, status FROM accounts WHERE account_id = %s FOR UPDATE",
+            """
+            SELECT a.account_id, a.customer_id, a.balance, a.status, c.email
+            FROM accounts a
+            JOIN customers c ON c.customer_id = a.customer_id
+            WHERE a.account_id = %s
+            FOR UPDATE OF a
+            """,
             (account_id,),
         )
         acc = cur.fetchone()
@@ -79,15 +91,36 @@ def deposit(account_id: int, payload: AmountRequest, user: dict = Depends(parse_
             (account_id, payload.amount, ref, payload.description),
         )
         conn.commit()
+
+        background_tasks.add_task(
+            send_transaction_alert_email,
+            acc["email"],
+            "Deposit (Credit)",
+            payload.amount,
+            ref,
+            new_bal,
+            payload.description or "",
+        )
         return {"account_id": account_id, "reference_id": ref, "new_balance": new_bal}
 
 
 @router.post("/accounts/{account_id}/withdraw")
-def withdraw(account_id: int, payload: AmountRequest, user: dict = Depends(parse_token)):
+def withdraw(
+    account_id: int,
+    payload: AmountRequest,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(parse_token),
+):
     ref = f"WDR-{uuid.uuid4().hex[:8].upper()}"
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT account_id, customer_id, balance, status FROM accounts WHERE account_id = %s FOR UPDATE",
+            """
+            SELECT a.account_id, a.customer_id, a.balance, a.status, c.email
+            FROM accounts a
+            JOIN customers c ON c.customer_id = a.customer_id
+            WHERE a.account_id = %s
+            FOR UPDATE OF a
+            """,
             (account_id,),
         )
         acc = cur.fetchone()
@@ -113,4 +146,14 @@ def withdraw(account_id: int, payload: AmountRequest, user: dict = Depends(parse
             (account_id, payload.amount, ref, payload.description),
         )
         conn.commit()
+
+        background_tasks.add_task(
+            send_transaction_alert_email,
+            acc["email"],
+            "Withdrawal (Debit)",
+            payload.amount,
+            ref,
+            new_bal,
+            payload.description or "",
+        )
         return {"account_id": account_id, "reference_id": ref, "new_balance": new_bal}

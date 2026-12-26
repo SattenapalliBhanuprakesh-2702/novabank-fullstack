@@ -1,8 +1,9 @@
 import uuid
 import psycopg2
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from app.database import get_conn
+from app.email_service import send_welcome_email
 from app.schemas import LoginRequest, RegisterRequest
 from app.security import hash_password, make_token, verify_password
 
@@ -10,7 +11,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @router.post("/register")
-def register_customer(payload: RegisterRequest):
+def register_customer(payload: RegisterRequest, background_tasks: BackgroundTasks):
     email = payload.email.lower().strip()
     with get_conn() as conn, conn.cursor() as cur:
         # Enforce that signup OTP was verified within the last 30 minutes
@@ -79,6 +80,12 @@ def register_customer(payload: RegisterRequest):
             )
 
             conn.commit()
+            background_tasks.add_task(
+                send_welcome_email,
+                cust["email"],
+                cust["full_name"],
+                acc_number,
+            )
             token = make_token(cust["customer_id"], "customer", cust["email"])
             return {"token": token, "user": cust}
 
