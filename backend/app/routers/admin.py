@@ -122,3 +122,20 @@ def update_account_status(
             raise HTTPException(status_code=404, detail="Account not found")
         conn.commit()
         return updated
+
+@router.get("/admin/audit-logs")
+def list_audit_logs(limit: int = 100, user: dict = Depends(parse_token)):
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    safe_limit = max(1, min(limit, 500))
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT log_id, actor_id, actor_role, action, target_type, target_id, details, created_at
+            FROM audit_logs
+            ORDER BY created_at DESC, log_id DESC
+            LIMIT %s
+            """,
+            (safe_limit,),
+        )
+        return cur.fetchall()

@@ -1,3 +1,4 @@
+from app.audit_service import log_audit
 import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
@@ -259,6 +260,14 @@ def update_account_status(
         )
         updated = cur.fetchone()
         conn.commit()
+        log_audit(
+            actor_id=user.get("user_id"),
+            actor_role=user.get("role", "unknown"),
+            action="ACCOUNT_STATUS_CHANGED",
+            target_type="account",
+            target_id=account_id,
+            details=f"Account #{account_id} set to {payload.status}",
+        )
         return updated
 
 
@@ -290,4 +299,12 @@ def update_account_limit(
         )
         updated = cur.fetchone()
         conn.commit()
+        log_audit(
+            actor_id=user.get("user_id"),
+            actor_role=user.get("role", "unknown"),
+            action="DAILY_LIMIT_UPDATED",
+            target_type="account",
+            target_id=account_id,
+            details=f"Account #{account_id} daily limit set to ${payload.daily_limit:,.2f}",
+        )
         return updated

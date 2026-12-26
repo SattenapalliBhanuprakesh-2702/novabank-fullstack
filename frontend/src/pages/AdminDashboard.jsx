@@ -5,6 +5,7 @@ import {
   Lock,
   PlusCircle,
   RefreshCw,
+  ShieldAlert,
   Unlock,
   Users,
 } from "lucide-react";
@@ -15,6 +16,7 @@ export default function AdminDashboard({ activeTab = "overview" }) {
   const [overview, setOverview] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [newAcc, setNewAcc] = useState({
     customer_id: "",
     account_type: "checking",
@@ -26,14 +28,16 @@ export default function AdminDashboard({ activeTab = "overview" }) {
   async function loadAll() {
     setLoading(true);
     try {
-      const [ov, custs, accs] = await Promise.all([
+      const [ov, custs, accs, logs] = await Promise.all([
         apiRequest("/admin/overview"),
         apiRequest("/admin/customers"),
         apiRequest("/admin/accounts"),
+        apiRequest("/admin/audit-logs?limit=50").catch(() => []),
       ]);
       setOverview(ov);
       setCustomers(custs);
       setAccounts(accs);
+      setAuditLogs(Array.isArray(logs) ? logs : []);
       if (custs.length > 0 && !newAcc.customer_id) {
         setNewAcc((prev) => ({ ...prev, customer_id: String(custs[0].customer_id) }));
       }
@@ -290,6 +294,51 @@ export default function AdminDashboard({ activeTab = "overview" }) {
           </div>
         </div>
       )}
+
+      <div className="panel" style={{ marginTop: "1rem" }}>
+        <h3>
+          <ShieldAlert size={17} style={{ verticalAlign: "middle", marginRight: 6 }} />
+          Security Audit Logs
+        </h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {auditLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: "center", opacity: 0.7 }}>
+                    No audit log entries recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                auditLogs.map((log) => (
+                  <tr key={log.log_id}>
+                    <td>{new Date(log.created_at).toLocaleString()}</td>
+                    <td>
+                      {log.actor_role} #{log.actor_id ?? "system"}
+                    </td>
+                    <td>
+                      <code>{log.action}</code>
+                    </td>
+                    <td>
+                      {log.target_type ? `${log.target_type} #${log.target_id}` : "—"}
+                    </td>
+                    <td>{log.details || "—"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
