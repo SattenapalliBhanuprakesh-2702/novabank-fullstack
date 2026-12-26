@@ -157,3 +157,64 @@ def withdraw(
             payload.description or "",
         )
         return {"account_id": account_id, "reference_id": ref, "new_balance": new_bal}
+
+
+@router.get("/accounts/{account_id}/statement")
+def download_statement_csv(
+    account_id: int,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    user: dict = Depends(parse_token),
+):
+    import csv
+    import io
+    from fastapi.responses import StreamingResponse
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT account_number, customer_id FROM accounts WHERE account_id = %s",
+            (account_id,),
+        )
+        acc = cur.fetchone()
+        if not acc:
+            raise HTTPException(status_code=404, detail="Account not found")
+        if user["role"] == "customer" and acc["customer_id"] != user["user_id"]:
+            raise HTTPException(status_code=403, detail="Not authorized for this account")
+
+        query = """
+            SELECT txn_timestamp, reference_id, txn_type, amount, description
+            FROM transactions
+            WHERE account_id = %s
+        """
+        params = [account_id]
+
+        if start_date:
+            query += " AND txn_timestamp >= %s::date"
+            params.append(start_date)
+        if end_date:
+            query += " AND txn_timestamp < (%s::date + INTERVAL '1 day')"
+            params.append(end_date)
+
+        query += " ORDER BY txn_timestamp DESC"
+        cur.execute(query, tuple(params))
+        rows = cur.fetchall()
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["Date (UTC)", "Reference ID", "Type", "Amount ($)", "Description"])
+    for r in rows:
+        writer.writerow([
+            r["txn_timestamp"].strftime("%Y-%m-%d %H:%M:%S") if r["txn_timestamp"] else "",
+            r["reference_id"] or "",
+            r["txn_type"] or "",
+            f"{float(r['amount']):.2f}",
+            r["description"] or "",
+        ])
+
+    buffer.seek(0)
+    filename = f"novabank_statement_{acc['account_number']}.csv"
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

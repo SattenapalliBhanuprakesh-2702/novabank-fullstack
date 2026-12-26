@@ -1,14 +1,22 @@
 import { useEffect, useState } from "react";
-import { CreditCard, RefreshCw, TrendingUp, Wallet } from "lucide-react";
+import { CreditCard, Download, RefreshCw, TrendingUp, Wallet } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import BankCard from "../components/BankCard";
 import StatCard from "../components/StatCard";
 import TxnTable from "../components/TxnTable";
 
+const API_BASE =
+  import.meta.env.VITE_API_BASE_URL || "https://api.bhanuprakash.me";
+
 export default function CustomerDashboard({ onGoToTransfers }) {
+  const { token } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [downloading, setDownloading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -37,6 +45,47 @@ export default function CustomerDashboard({ onGoToTransfers }) {
       setTransactions(data);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleDownloadStatement() {
+    if (!selectedAccount?.account_id) return;
+    setDownloading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      if (startDate) params.append("start_date", startDate);
+      if (endDate) params.append("end_date", endDate);
+      const query = params.toString() ? `?${params.toString()}` : "";
+
+      const authToken = token || localStorage.getItem("novabank_token") || "";
+      const res = await fetch(
+        `${API_BASE}/accounts/${selectedAccount.account_id}/statement${query}`,
+        {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        }
+      );
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || "Failed to download statement");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `novabank_statement_${selectedAccount.account_number}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -136,6 +185,61 @@ export default function CustomerDashboard({ onGoToTransfers }) {
           </div>
         )}
       </section>
+
+      {selectedAccount && (
+        <div
+          className="panel"
+          style={{
+            marginBottom: "1rem",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.75rem",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+            <div>
+              <label
+                htmlFor="stmt-start"
+                style={{ display: "block", fontSize: "0.8rem", marginBottom: "0.25rem" }}
+              >
+                Start Date (optional)
+              </label>
+              <input
+                id="stmt-start"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="stmt-end"
+                style={{ display: "block", fontSize: "0.8rem", marginBottom: "0.25rem" }}
+              >
+                End Date (optional)
+              </label>
+              <input
+                id="stmt-end"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={downloading}
+            onClick={handleDownloadStatement}
+          >
+            <Download size={15} />
+            <span>{downloading ? "Downloading..." : "Download CSV Statement"}</span>
+          </button>
+        </div>
+      )}
 
       <TxnTable transactions={transactions} />
     </div>
