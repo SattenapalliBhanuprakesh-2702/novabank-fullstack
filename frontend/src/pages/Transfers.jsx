@@ -6,7 +6,7 @@ export default function Transfers({ onComplete }) {
   const [accounts, setAccounts] = useState([]);
   const [mode, setMode] = useState("transfer");
   const [fromId, setFromId] = useState("");
-  const [toId, setToId] = useState("");
+  const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState({ type: "", message: "" });
@@ -39,7 +39,7 @@ export default function Transfers({ onComplete }) {
           method: "POST",
           body: JSON.stringify({
             from_account_id: Number(fromId),
-            to_account_id: Number(toId),
+            recipient: recipient.trim(),
             amount: Number(amount),
             description: description || "Online transfer",
           }),
@@ -74,7 +74,7 @@ export default function Transfers({ onComplete }) {
 
       setAmount("");
       setDescription("");
-      setToId("");
+      setRecipient("");
       await loadAccounts();
       if (onComplete) onComplete();
     } catch (err) {
@@ -152,15 +152,16 @@ export default function Transfers({ onComplete }) {
 
           {mode === "transfer" && (
             <>
-              <label htmlFor="to-account">Destination Account ID</label>
+              <label htmlFor="recipient">
+                Recipient Email, Phone, or Account ID
+              </label>
               <input
-                id="to-account"
-                type="number"
+                id="recipient"
+                type="text"
                 required
-                min="1"
-                placeholder="Enter recipient account ID (e.g. 2)"
-                value={toId}
-                onChange={(e) => setToId(e.target.value)}
+                placeholder="Enter email, phone number, or account ID"
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
               />
             </>
           )}
