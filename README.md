@@ -1,3 +1,9 @@
+# NovaBank Full-Stack
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-NovaBank-2563eb?style=for-the-badge)](https://novabank-fullstack.amplify.app)
+
+> **Live Application:** https://novabank-fullstack.amplify.app
+
 # NovaBank — Full-Stack Cloud Banking Platform
 
 A production-style full-stack banking application built with **FastAPI**, **PostgreSQL (AWS RDS)**, **React (Vite)**, **AWS EC2**, and **AWS Amplify**.
