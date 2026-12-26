@@ -12,10 +12,13 @@ export default function Login({ onSwitchToRegister }) {
   const [mode, setMode] = useState("login");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  const [resetTimer, setResetTimer] = useState(0);
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
 
+  // 60s resend OTP cooldown timer
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setInterval(() => {
@@ -24,11 +27,28 @@ export default function Login({ onSwitchToRegister }) {
     return () => clearInterval(timer);
   }, [cooldown]);
 
+  // Reset-password screen timer (5 minutes = 300s)
+  useEffect(() => {
+    if (mode !== "new_password" || resetTimer <= 0) return;
+    const timer = setInterval(() => {
+      setResetTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [mode, resetTimer]);
+
+  function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  }
+
   function resetToLogin(keepMessage = false) {
     setMode("login");
     setOtp("");
     setNewPassword("");
+    setConfirmPassword("");
     setCooldown(0);
+    setResetTimer(0);
     if (!keepMessage) setStatus({ type: "", message: "" });
   }
 
@@ -95,9 +115,12 @@ export default function Login({ onSwitchToRegister }) {
         }),
       });
       setMode("new_password");
+      setNewPassword("");
+      setConfirmPassword("");
+      setResetTimer(300); // 5-minute countdown to set new password
       setStatus({
         type: "success",
-        message: "OTP verified! Please enter your new password.",
+        message: "OTP verified! Please enter and confirm your new password.",
       });
     } catch (err) {
       setStatus({ type: "error", message: String(err.message || err) });
@@ -108,6 +131,20 @@ export default function Login({ onSwitchToRegister }) {
 
   async function handleResetPassword(e) {
     e.preventDefault();
+    if (resetTimer <= 0) {
+      setStatus({
+        type: "error",
+        message: "Session expired. Please request a new verification code.",
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setStatus({
+        type: "error",
+        message: "New password and Confirm password do not match.",
+      });
+      return;
+    }
     setStatus({ type: "", message: "" });
     setLoading(true);
 
@@ -369,6 +406,23 @@ export default function Login({ onSwitchToRegister }) {
               Create a new password for {email}
             </p>
 
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: "0.9rem",
+                marginBottom: "1rem",
+                opacity: 0.9,
+              }}
+            >
+              {resetTimer > 0 ? (
+                <span>Time remaining: <strong>{formatTime(resetTimer)}</strong></span>
+              ) : (
+                <span style={{ color: "#f87171" }}>
+                  Session expired — please request a new code
+                </span>
+              )}
+            </div>
+
             <form onSubmit={handleResetPassword}>
               <label htmlFor="reset-password">New Password</label>
               <input
@@ -380,6 +434,22 @@ export default function Login({ onSwitchToRegister }) {
                 onChange={(e) => setNewPassword(e.target.value)}
               />
 
+              <label htmlFor="reset-confirm-password">Confirm Password</label>
+              <input
+                id="reset-confirm-password"
+                type="password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+
+              {confirmPassword && newPassword !== confirmPassword && (
+                <div className="alert alert-err">
+                  Passwords do not match.
+                </div>
+              )}
+
               {status.message && (
                 <div
                   className={`alert ${
@@ -390,12 +460,32 @@ export default function Login({ onSwitchToRegister }) {
                 </div>
               )}
 
-              <button type="submit" className="btn-primary" disabled={loading}>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={
+                  loading ||
+                  resetTimer <= 0 ||
+                  !newPassword ||
+                  newPassword !== confirmPassword
+                }
+              >
                 {loading ? "Updating password..." : "Reset Password"}
               </button>
             </form>
 
             <div className="auth-footer">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setMode("forgot");
+                  setStatus({ type: "", message: "" });
+                }}
+              >
+                Request new code
+              </button>
+              {" · "}
               <button
                 type="button"
                 className="link-btn"
