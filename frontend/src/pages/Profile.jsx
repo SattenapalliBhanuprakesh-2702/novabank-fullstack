@@ -12,6 +12,7 @@ export default function Profile() {
   const [newEmail, setNewEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
 
@@ -34,6 +35,14 @@ export default function Profile() {
     loadProfile();
   }, []);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
   async function handleProfileSave(e) {
     e.preventDefault();
     setLoading(true);
@@ -53,7 +62,11 @@ export default function Profile() {
   }
 
   async function handleSendOtp(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    if (!newEmail.trim()) {
+      setStatus({ type: "error", message: "Please enter a new email address." });
+      return;
+    }
     setLoading(true);
     setStatus({ type: "", message: "" });
     try {
@@ -62,6 +75,7 @@ export default function Profile() {
         body: JSON.stringify({ new_email: newEmail.trim() }),
       });
       setOtpSent(true);
+      setCooldown(60);
       setStatus({
         type: "success",
         message: `Verification code sent to ${newEmail.trim()}. Check your inbox!`,
@@ -88,6 +102,7 @@ export default function Profile() {
       setNewEmail("");
       setOtp("");
       setOtpSent(false);
+      setCooldown(0);
       setStatus({
         type: "success",
         message: `Email updated! Old email (${res.old_email}) is preserved in your history.`,
@@ -216,9 +231,21 @@ export default function Profile() {
               onChange={(e) => setOtp(e.target.value)}
             />
 
-            <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.5rem" }}>
-              <button type="submit" className="btn-primary" disabled={loading}>
+            <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.5rem", flexWrap: "wrap" }}>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={loading || otp.trim().length !== 6}
+              >
                 {loading ? "Verifying..." : "Verify & Update Email"}
+              </button>
+              <button
+                type="button"
+                className="btn-logout"
+                disabled={loading || cooldown > 0}
+                onClick={handleSendOtp}
+              >
+                {cooldown > 0 ? `Resend (${cooldown}s)` : "Resend Code"}
               </button>
               <button
                 type="button"
@@ -226,6 +253,7 @@ export default function Profile() {
                 onClick={() => {
                   setOtpSent(false);
                   setOtp("");
+                  setCooldown(0);
                 }}
               >
                 Cancel
