@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS customers (
     password_hash TEXT NOT NULL,
     role          VARCHAR(20) DEFAULT 'customer',
     branch_id     INTEGER REFERENCES branches(branch_id),
+    address       TEXT,
+    branch        VARCHAR(100) DEFAULT 'Guntur Main Branch',
+    avatar_url    TEXT,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     kyc_status    VARCHAR(20) DEFAULT 'verified'
 );
@@ -57,4 +60,13 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     reference_id   VARCHAR(64),
     txn_timestamp  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. Customer Email History
+CREATE TABLE IF NOT EXISTS customer_email_history (
+    history_id   SERIAL PRIMARY KEY,
+    customer_id  INTEGER NOT NULL REFERENCES customers(customer_id) ON DELETE CASCADE,
+    old_email    VARCHAR(150) NOT NULL,
+    new_email    VARCHAR(150) NOT NULL,
+    changed_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
