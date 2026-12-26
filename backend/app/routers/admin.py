@@ -1,3 +1,4 @@
+from app.audit_service import log_audit
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 
