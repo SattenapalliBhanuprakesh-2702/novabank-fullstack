@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import CustomerDashboard from "./pages/CustomerDashboard";
 import Transfers from "./pages/Transfers";
+import Profile from "./pages/Profile";
 import AdminDashboard from "./pages/AdminDashboard";
 
 function AppShell() {
@@ -32,6 +33,8 @@ function AppShell() {
           <AdminDashboard activeTab={activePage} />
         ) : activePage === "transfers" ? (
           <Transfers onComplete={() => setActivePage("overview")} />
+        ) : activePage === "profile" ? (
+          <Profile />
         ) : (
           <CustomerDashboard onGoToTransfers={() => setActivePage("transfers")} />
         )}

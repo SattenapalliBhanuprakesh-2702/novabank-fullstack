@@ -1,25 +1,70 @@
 import uuid
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from app.database import get_conn
-from app.schemas import TransferRequest
 from app.security import parse_token
 
 router = APIRouter(tags=["Transfers"])
 
 
+class TransferRequest(BaseModel):
+    from_account_id: int
+    to_account_id: Optional[int] = None
+    recipient: Optional[str] = Field(
+        default=None,
+        description="Recipient email, phone number, or numeric account ID",
+    )
+    amount: float = Field(gt=0)
+    description: Optional[str] = Field(default="Online transfer", max_length=200)
+
+
 @router.post("/transfers")
 def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
-    if payload.from_account_id == payload.to_account_id:
-        raise HTTPException(
-            status_code=400, detail="Cannot transfer to the same account"
-        )
-
-    ref = f"TRF-{uuid.uuid4().hex[:8].upper()}"
-    # Always lock accounts in ascending ID order to prevent deadlocks
-    first_id, second_id = sorted([payload.from_account_id, payload.to_account_id])
-
     with get_conn() as conn, conn.cursor() as cur:
+        to_account_id = payload.to_account_id
+        if to_account_id is None:
+            raw = (payload.recipient or "").strip()
+            if not raw:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Please enter recipient email, phone number, or account ID",
+                )
+
+            # 1. Always look up by email or phone first
+            cur.execute(
+                """
+                SELECT a.account_id
+                FROM customers c
+                JOIN accounts a ON a.customer_id = c.customer_id
+                WHERE (LOWER(c.email) = LOWER(%s) OR c.phone = %s)
+                  AND a.status = 'active'
+                ORDER BY a.account_id ASC
+                LIMIT 1
+                """,
+                (raw, raw),
+            )
+            match = cur.fetchone()
+            if match:
+                to_account_id = match["account_id"]
+            # 2. Only treat as account_id if it's a short integer (< 7 digits)
+            elif raw.isdigit() and len(raw) < 7:
+                to_account_id = int(raw)
+            else:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No active recipient account found for that email or phone",
+                )
+
+        if payload.from_account_id == to_account_id:
+            raise HTTPException(
+                status_code=400, detail="Cannot transfer to the same account"
+            )
+
+        ref = f"TRF-{uuid.uuid4().hex[:8].upper()}"
+        first_id, second_id = sorted([payload.from_account_id, to_account_id])
+
         cur.execute(
             """
             SELECT account_id, customer_id, balance, status
@@ -31,7 +76,7 @@ def transfer(payload: TransferRequest, user: dict = Depends(parse_token)):
         )
         rows = {row["account_id"]: row for row in cur.fetchall()}
         src = rows.get(payload.from_account_id)
-        dst = rows.get(payload.to_account_id)
+        dst = rows.get(to_account_id)
 
         if not src or not dst:
             raise HTTPException(status_code=404, detail="One or both accounts not found")

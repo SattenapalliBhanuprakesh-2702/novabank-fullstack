@@ -1,0 +1,253 @@
+import { useEffect, useState } from "react";
+import { apiRequest } from "../api/client";
+
+export default function Profile() {
+  const [profile, setProfile] = useState(null);
+  const [form, setForm] = useState({
+    full_name: "",
+    phone: "",
+    address: "",
+    branch: "",
+  });
+  const [newEmail, setNewEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [status, setStatus] = useState({ type: "", message: "" });
+  const [loading, setLoading] = useState(false);
+
+  async function loadProfile() {
+    try {
+      const data = await apiRequest("/me/profile");
+      setProfile(data);
+      setForm({
+        full_name: data.customer.full_name || "",
+        phone: data.customer.phone || "",
+        address: data.customer.address || "",
+        branch: data.customer.branch || "Guntur Main Branch",
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    }
+  }
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
+
+  async function handleProfileSave(e) {
+    e.preventDefault();
+    setLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      await apiRequest("/me/profile", {
+        method: "PUT",
+        body: JSON.stringify(form),
+      });
+      setStatus({ type: "success", message: "Profile updated successfully!" });
+      await loadProfile();
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSendOtp(e) {
+    e.preventDefault();
+    setLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      await apiRequest("/me/email/request-otp", {
+        method: "POST",
+        body: JSON.stringify({ new_email: newEmail.trim() }),
+      });
+      setOtpSent(true);
+      setStatus({
+        type: "success",
+        message: `Verification code sent to ${newEmail.trim()}. Check your inbox!`,
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyEmailChange(e) {
+    e.preventDefault();
+    setLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      const res = await apiRequest("/me/email/verify-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          new_email: newEmail.trim(),
+          otp: otp.trim(),
+        }),
+      });
+      setNewEmail("");
+      setOtp("");
+      setOtpSent(false);
+      setStatus({
+        type: "success",
+        message: `Email updated! Old email (${res.old_email}) is preserved in your history.`,
+      });
+      await loadProfile();
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (!profile) {
+    return (
+      <div className="page-content">
+        <p className="subtitle">Loading profile...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-content">
+      <div className="page-header">
+        <div>
+          <h1>My Profile</h1>
+          <p className="subtitle">
+            Manage your details, branch, email history, and account IDs
+          </p>
+        </div>
+      </div>
+
+      {status.message && (
+        <div
+          className={`alert ${
+            status.type === "success" ? "alert-ok" : "alert-err"
+          }`}
+        >
+          {status.message}
+        </div>
+      )}
+
+      <div className="panel form-panel">
+        <h3>My Accounts</h3>
+        {profile.accounts.map((acc) => (
+          <div key={acc.account_id} style={{ marginBottom: "0.6rem" }}>
+            <strong>Account #{acc.account_id}</strong> —{" "}
+            {acc.account_type.toUpperCase()} | $
+            {Number(acc.balance).toFixed(2)} [{acc.status}]
+          </div>
+        ))}
+      </div>
+
+      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+        <h3>Profile Details</h3>
+        <form onSubmit={handleProfileSave}>
+          <label>Customer ID</label>
+          <input type="text" disabled value={profile.customer.customer_id} />
+
+          <label>Full Name</label>
+          <input
+            type="text"
+            required
+            value={form.full_name}
+            onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+          />
+
+          <label>Phone Number</label>
+          <input
+            type="text"
+            required
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+          />
+
+          <label>Address</label>
+          <input
+            type="text"
+            placeholder="Street, City, State, PIN"
+            value={form.address}
+            onChange={(e) => setForm({ ...form, address: e.target.value })}
+          />
+
+          <label>Branch</label>
+          <input
+            type="text"
+            value={form.branch}
+            onChange={(e) => setForm({ ...form, branch: e.target.value })}
+          />
+
+          <button type="submit" className="btn-primary" disabled={loading}>
+            Save Profile
+          </button>
+        </form>
+      </div>
+
+      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+        <h3>Update Email (Requires OTP Verification)</h3>
+        <p className="subtitle">Current Email: {profile.customer.email}</p>
+
+        {!otpSent ? (
+          <form onSubmit={handleSendOtp}>
+            <label>New Email Address</label>
+            <input
+              type="email"
+              required
+              placeholder="newemail@example.com"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+            />
+            <button type="submit" className="btn-primary" disabled={loading}>
+              {loading ? "Sending Code..." : "Send Verification Code"}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyEmailChange}>
+            <label>New Email Address</label>
+            <input type="email" disabled value={newEmail} />
+
+            <label>6-Digit Verification Code</label>
+            <input
+              type="text"
+              required
+              maxLength={6}
+              placeholder="123456"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+            />
+
+            <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.5rem" }}>
+              <button type="submit" className="btn-primary" disabled={loading}>
+                {loading ? "Verifying..." : "Verify & Update Email"}
+              </button>
+              <button
+                type="button"
+                className="btn-logout"
+                onClick={() => {
+                  setOtpSent(false);
+                  setOtp("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {profile.email_history.length > 0 && (
+          <div style={{ marginTop: "1rem" }}>
+            <h4>Email Change History</h4>
+            <ul>
+              {profile.email_history.map((h, i) => (
+                <li key={i}>
+                  {h.old_email} → {h.new_email} (
+                  {new Date(h.changed_at).toLocaleString()})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

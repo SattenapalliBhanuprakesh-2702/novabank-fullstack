@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   LogOut,
   ShieldCheck,
+  User,
   Users,
   Wallet,
 } from "lucide-react";
@@ -11,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 const CUSTOMER_LINKS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transfers", label: "Move Money", icon: ArrowLeftRight },
+  { id: "profile", label: "My Profile", icon: User },
 ];
 
 const ADMIN_LINKS = [

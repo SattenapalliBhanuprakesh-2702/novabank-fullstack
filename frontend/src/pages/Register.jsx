@@ -11,16 +11,86 @@ export default function Register({ onSwitchToLogin }) {
     password: "",
     branch_code: "NB001",
   });
-  const [error, setError] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
+    if (field === "email") {
+      setOtpSent(false);
+      setEmailVerified(false);
+      setOtp("");
+    }
+  }
+
+  async function handleSendOtp() {
+    if (!form.email.trim()) {
+      setStatus({ type: "error", message: "Please enter your email first." });
+      return;
+    }
+    setOtpLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      await apiRequest("/auth/send-signup-otp", {
+        method: "POST",
+        body: JSON.stringify({ email: form.email.trim() }),
+      });
+      setOtpSent(true);
+      setStatus({
+        type: "success",
+        message: `Verification code sent to ${form.email.trim()}. Check your inbox!`,
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    if (otp.trim().length !== 6) {
+      setStatus({
+        type: "error",
+        message: "Please enter the 6-digit verification code.",
+      });
+      return;
+    }
+    setOtpLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      await apiRequest("/auth/verify-signup-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          email: form.email.trim(),
+          otp: otp.trim(),
+        }),
+      });
+      setEmailVerified(true);
+      setStatus({
+        type: "success",
+        message: "Email verified! You can now create your account.",
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setOtpLoading(false);
+    }
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError("");
+    if (!emailVerified) {
+      setStatus({
+        type: "error",
+        message: "Please verify your email address before creating an account.",
+      });
+      return;
+    }
+    setStatus({ type: "", message: "" });
     setLoading(true);
 
     try {
@@ -30,7 +100,7 @@ export default function Register({ onSwitchToLogin }) {
       });
       login(data.token, data.user);
     } catch (err) {
-      setError(err.message);
+      setStatus({ type: "error", message: String(err.message || err) });
     } finally {
       setLoading(false);
     }
@@ -67,13 +137,54 @@ export default function Register({ onSwitchToLogin }) {
             />
 
             <label htmlFor="reg-email">Email Address</label>
-            <input
-              id="reg-email"
-              type="email"
-              required
-              value={form.email}
-              onChange={(e) => updateField("email", e.target.value)}
-            />
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <input
+                id="reg-email"
+                type="email"
+                required
+                disabled={emailVerified}
+                value={form.email}
+                onChange={(e) => updateField("email", e.target.value)}
+                style={{ flex: 1 }}
+              />
+              {!emailVerified && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleSendOtp}
+                  disabled={otpLoading || !form.email.trim()}
+                  style={{ width: "auto", whiteSpace: "nowrap" }}
+                >
+                  {otpLoading ? "Sending..." : otpSent ? "Resend" : "Send OTP"}
+                </button>
+              )}
+            </div>
+
+            {otpSent && !emailVerified && (
+              <>
+                <label htmlFor="reg-otp">6-Digit Verification Code</label>
+                <div style={{ display: "flex", gap: "0.5rem" }}>
+                  <input
+                    id="reg-otp"
+                    type="text"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleVerifyOtp}
+                    disabled={otpLoading || otp.trim().length !== 6}
+                    style={{ width: "auto", whiteSpace: "nowrap" }}
+                  >
+                    {otpLoading ? "Checking..." : "Verify"}
+                  </button>
+                </div>
+              </>
+            )}
 
             <label htmlFor="reg-phone">Phone Number</label>
             <input
@@ -95,9 +206,21 @@ export default function Register({ onSwitchToLogin }) {
               onChange={(e) => updateField("password", e.target.value)}
             />
 
-            {error && <div className="alert alert-err">{error}</div>}
+            {status.message && (
+              <div
+                className={`alert ${
+                  status.type === "success" ? "alert-ok" : "alert-err"
+                }`}
+              >
+                {status.message}
+              </div>
+            )}
 
-            <button type="submit" className="btn-primary" disabled={loading}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading || !emailVerified}
+            >
               {loading ? "Creating account..." : "Create Account"}
             </button>
           </form>
