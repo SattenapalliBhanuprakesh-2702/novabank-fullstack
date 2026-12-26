@@ -152,3 +152,76 @@ def transfer(
             "to_account_id": dst["account_id"],
             "amount": payload.amount,
         }
+
+
+class BeneficiaryCreateRequest(BaseModel):
+    nickname: str = Field(min_length=1, max_length=80)
+    recipient_value: str = Field(
+        min_length=1,
+        max_length=160,
+        description="Recipient email, phone number, or numeric account ID",
+    )
+
+
+@router.get("/me/beneficiaries")
+def list_beneficiaries(user: dict = Depends(parse_token)):
+    if user["role"] != "customer":
+        raise HTTPException(status_code=403, detail="Customer access required")
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT beneficiary_id, nickname, recipient_value, created_at
+            FROM beneficiaries
+            WHERE customer_id = %s
+            ORDER BY nickname ASC, beneficiary_id DESC
+            """,
+            (user["user_id"],),
+        )
+        return cur.fetchall()
+
+
+@router.post("/me/beneficiaries")
+def add_beneficiary(
+    payload: BeneficiaryCreateRequest, user: dict = Depends(parse_token)
+):
+    if user["role"] != "customer":
+        raise HTTPException(status_code=403, detail="Customer access required")
+    nickname = payload.nickname.strip()
+    recipient_value = payload.recipient_value.strip()
+    if not nickname or not recipient_value:
+        raise HTTPException(
+            status_code=400, detail="Nickname and recipient are required"
+        )
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO beneficiaries (customer_id, nickname, recipient_value)
+            VALUES (%s, %s, %s)
+            RETURNING beneficiary_id, nickname, recipient_value, created_at
+            """,
+            (user["user_id"], nickname, recipient_value),
+        )
+        row = cur.fetchone()
+        conn.commit()
+        return row
+
+
+@router.delete("/me/beneficiaries/{beneficiary_id}")
+def delete_beneficiary(beneficiary_id: int, user: dict = Depends(parse_token)):
+    if user["role"] != "customer":
+        raise HTTPException(status_code=403, detail="Customer access required")
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM beneficiaries
+            WHERE beneficiary_id = %s AND customer_id = %s
+            RETURNING beneficiary_id
+            """,
+            (beneficiary_id, user["user_id"]),
+        )
+        deleted = cur.fetchone()
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Beneficiary not found")
+        conn.commit()
+        return {"status": "deleted", "beneficiary_id": beneficiary_id}
