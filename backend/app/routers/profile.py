@@ -45,6 +45,7 @@ def get_my_profile(user: dict = Depends(parse_token)):
             SELECT customer_id, full_name, email, phone,
                    COALESCE(address, '') AS address,
                    COALESCE(branch, 'Guntur Main Branch') AS branch,
+                   COALESCE(avatar_url, '') AS avatar_url,
                    created_at
             FROM customers
             WHERE customer_id = %s
@@ -294,3 +295,33 @@ def verify_email_change_otp(
             "old_email": old_email,
             "new_email": new_email,
         }
+
+
+class AvatarUpdateRequest(BaseModel):
+    avatar_url: str = ""
+
+
+@router.put("/me/avatar")
+def update_my_avatar(
+    payload: AvatarUpdateRequest, user: dict = Depends(parse_token)
+):
+    val = (payload.avatar_url or "").strip()
+    if val and not val.startswith("data:image/"):
+        raise HTTPException(status_code=400, detail="Invalid image format")
+    if len(val) > 250_000:
+        raise HTTPException(status_code=400, detail="Image too large (max ~180KB)")
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE customers
+            SET avatar_url = %s
+            WHERE customer_id = %s
+            RETURNING customer_id, COALESCE(avatar_url, '') AS avatar_url
+            """,
+            (val or None, user["user_id"]),
+        )
+        updated = cur.fetchone()
+        if not updated:
+            raise HTTPException(status_code=404, detail="Customer not found")
+        conn.commit()
+        return {"status": "updated", "avatar_url": updated["avatar_url"]}
