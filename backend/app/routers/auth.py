@@ -11,7 +11,28 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/register")
 def register_customer(payload: RegisterRequest):
+    email = payload.email.lower().strip()
     with get_conn() as conn, conn.cursor() as cur:
+        # Enforce that signup OTP was verified within the last 30 minutes
+        cur.execute(
+            """
+            SELECT id
+            FROM email_otps
+            WHERE email = %s
+              AND purpose = 'signup'
+              AND used = TRUE
+              AND created_at >= NOW() - INTERVAL '30 minutes'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (email,),
+        )
+        if not cur.fetchone():
+            raise HTTPException(
+                status_code=403,
+                detail="Please verify your email with OTP before registering",
+            )
+
         cur.execute(
             "SELECT branch_id FROM branches WHERE branch_code = %s",
             (payload.branch_code,),
@@ -29,7 +50,7 @@ def register_customer(payload: RegisterRequest):
                 """,
                 (
                     payload.full_name.strip(),
-                    payload.email.lower().strip(),
+                    email,
                     payload.phone.strip(),
                     branch["branch_id"],
                     hash_password(payload.password),

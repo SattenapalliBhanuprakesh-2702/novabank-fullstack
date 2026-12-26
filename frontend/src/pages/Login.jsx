@@ -8,12 +8,22 @@ export default function Login({ onSwitchToRegister }) {
   const [role, setRole] = useState("customer");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [mode, setMode] = useState("login"); // "login" | "forgot" | "reset"
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
+
+  function resetToLogin(keepMessage = false) {
+    setMode("login");
+    setOtp("");
+    setNewPassword("");
+    if (!keepMessage) setStatus({ type: "", message: "" });
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError("");
+    setStatus({ type: "", message: "" });
     setLoading(true);
 
     try {
@@ -25,7 +35,58 @@ export default function Login({ onSwitchToRegister }) {
       });
       login(data.token, data.user);
     } catch (err) {
-      setError(err.message);
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSendResetOtp(e) {
+    e.preventDefault();
+    setStatus({ type: "", message: "" });
+    setLoading(true);
+
+    try {
+      const data = await apiRequest("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      setMode("reset");
+      setStatus({
+        type: "success",
+        message:
+          data.message ||
+          "If that email is registered, a verification code has been sent.",
+      });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    setStatus({ type: "", message: "" });
+    setLoading(true);
+
+    try {
+      await apiRequest("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          otp: otp.trim(),
+          new_password: newPassword,
+        }),
+      });
+      setPassword("");
+      setStatus({
+        type: "success",
+        message: "Password updated! You can now sign in with your new password.",
+      });
+      resetToLogin(true);
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
     } finally {
       setLoading(false);
     }
@@ -51,77 +112,215 @@ export default function Login({ onSwitchToRegister }) {
           <span>NovaBank</span>
         </div>
 
-        <h2 style={{ textAlign: "center" }}>Sign in to NovaBank</h2>
-        <p className="subtitle" style={{ textAlign: "center" }}>
-          Choose your portal to continue
-        </p>
+        {mode === "login" && (
+          <>
+            <h2 style={{ textAlign: "center" }}>Sign in to NovaBank</h2>
+            <p className="subtitle" style={{ textAlign: "center" }}>
+              Choose your portal to continue
+            </p>
 
-        <div className="role-switch">
-          <button
-            type="button"
-            className={`role-btn ${role === "customer" ? "active" : ""}`}
-            onClick={() => {
-              setRole("customer");
-              setError("");
-            }}
-          >
-            <Wallet size={15} />
-            <span>Customer</span>
-          </button>
-          <button
-            type="button"
-            className={`role-btn ${role === "admin" ? "active" : ""}`}
-            onClick={() => {
-              setRole("admin");
-              setError("");
-            }}
-          >
-            <ShieldCheck size={15} />
-            <span>Management</span>
-          </button>
-        </div>
+            <div className="role-switch">
+              <button
+                type="button"
+                className={`role-btn ${role === "customer" ? "active" : ""}`}
+                onClick={() => {
+                  setRole("customer");
+                  setStatus({ type: "", message: "" });
+                }}
+              >
+                <Wallet size={15} />
+                <span>Customer</span>
+              </button>
+              <button
+                type="button"
+                className={`role-btn ${role === "admin" ? "active" : ""}`}
+                onClick={() => {
+                  setRole("admin");
+                  setStatus({ type: "", message: "" });
+                }}
+              >
+                <ShieldCheck size={15} />
+                <span>Management</span>
+              </button>
+            </div>
 
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="login-email">Email Address</label>
-          <input
-            id="login-email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+            <form onSubmit={handleSubmit}>
+              <label htmlFor="login-email">Email Address</label>
+              <input
+                id="login-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
 
-          <label htmlFor="login-password">Password</label>
-          <input
-            id="login-password"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+              <label htmlFor="login-password">Password</label>
+              <input
+                id="login-password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
 
-          {error && <div className="alert alert-err">{error}</div>}
+              {role === "customer" && (
+                <div style={{ textAlign: "right", marginBottom: "0.75rem" }}>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setMode("forgot");
+                      setStatus({ type: "", message: "" });
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
 
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading
-              ? "Signing in..."
-              : role === "admin"
-              ? "Sign in to Management Portal"
-              : "Sign in to Customer Portal"}
-          </button>
-        </form>
+              {status.message && (
+                <div
+                  className={`alert ${
+                    status.type === "success" ? "alert-ok" : "alert-err"
+                  }`}
+                >
+                  {status.message}
+                </div>
+              )}
 
-        {role === "customer" && (
-          <div className="auth-footer">
-            New to NovaBank?{" "}
-            <button
-              type="button"
-              className="link-btn"
-              onClick={onSwitchToRegister}
-            >
-              Open a free account
-            </button>
-          </div>
+              <button type="submit" className="btn-primary" disabled={loading}>
+                {loading
+                  ? "Signing in..."
+                  : role === "admin"
+                  ? "Sign in to Management Portal"
+                  : "Sign in to Customer Portal"}
+              </button>
+            </form>
+
+            {role === "customer" && (
+              <div className="auth-footer">
+                New to NovaBank?{" "}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={onSwitchToRegister}
+                >
+                  Open a free account
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {mode === "forgot" && (
+          <>
+            <h2 style={{ textAlign: "center" }}>Reset Password</h2>
+            <p className="subtitle" style={{ textAlign: "center" }}>
+              Enter your customer email to receive a 6-digit code
+            </p>
+
+            <form onSubmit={handleSendResetOtp}>
+              <label htmlFor="forgot-email">Email Address</label>
+              <input
+                id="forgot-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+
+              {status.message && (
+                <div
+                  className={`alert ${
+                    status.type === "success" ? "alert-ok" : "alert-err"
+                  }`}
+                >
+                  {status.message}
+                </div>
+              )}
+
+              <button type="submit" className="btn-primary" disabled={loading}>
+                {loading ? "Sending code..." : "Send Reset Code"}
+              </button>
+            </form>
+
+            <div className="auth-footer">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => resetToLogin(false)}
+              >
+                Back to Sign in
+              </button>
+            </div>
+          </>
+        )}
+
+        {mode === "reset" && (
+          <>
+            <h2 style={{ textAlign: "center" }}>Set New Password</h2>
+            <p className="subtitle" style={{ textAlign: "center" }}>
+              Enter the 6-digit code sent to {email}
+            </p>
+
+            <form onSubmit={handleResetPassword}>
+              <label htmlFor="reset-otp">6-Digit Verification Code</label>
+              <input
+                id="reset-otp"
+                type="text"
+                required
+                maxLength={6}
+                placeholder="123456"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+              />
+
+              <label htmlFor="reset-password">New Password</label>
+              <input
+                id="reset-password"
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+
+              {status.message && (
+                <div
+                  className={`alert ${
+                    status.type === "success" ? "alert-ok" : "alert-err"
+                  }`}
+                >
+                  {status.message}
+                </div>
+              )}
+
+              <button type="submit" className="btn-primary" disabled={loading}>
+                {loading ? "Updating password..." : "Reset Password"}
+              </button>
+            </form>
+
+            <div className="auth-footer">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setMode("forgot");
+                  setStatus({ type: "", message: "" });
+                }}
+              >
+                Resend code
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => resetToLogin(false)}
+              >
+                Back to Sign in
+              </button>
+            </div>
+          </>
         )}
       </div>
     </div>
