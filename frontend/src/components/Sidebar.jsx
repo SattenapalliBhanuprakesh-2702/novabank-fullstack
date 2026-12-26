@@ -24,6 +24,12 @@ export default function Sidebar({ activePage, onNavigate }) {
   const { user, logout } = useAuth();
   const isAdmin = user?.role === "admin";
   const links = isAdmin ? ADMIN_LINKS : CUSTOMER_LINKS;
+  const initials = (user?.full_name || "U")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
 
   return (
     <aside className="sidebar">
@@ -58,9 +64,46 @@ export default function Sidebar({ activePage, onNavigate }) {
       </div>
 
       <div className="sidebar-footer">
-        <div className="user-info">
-          <div className="user-name">{user?.full_name || "User"}</div>
-          <div className="user-email">{user?.email || ""}</div>
+        <div
+          className="user-info"
+          style={{ display: "flex", alignItems: "center", gap: "0.7rem" }}
+        >
+          {user?.avatar_url ? (
+            <img
+              src={user.avatar_url}
+              alt="Avatar"
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: "999px",
+                objectFit: "cover",
+                border: "1.5px solid rgba(59, 130, 246, 0.5)",
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: "999px",
+                background: "linear-gradient(135deg, #2563eb, #10b981)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 700,
+                fontSize: "0.85rem",
+                color: "#fff",
+                flexShrink: 0,
+              }}
+            >
+              {initials}
+            </div>
+          )}
+          <div style={{ minWidth: 0 }}>
+            <div className="user-name">{user?.full_name || "User"}</div>
+            <div className="user-email">{user?.email || ""}</div>
+          </div>
         </div>
         <button type="button" className="btn-logout" onClick={logout}>
           <LogOut size={16} />

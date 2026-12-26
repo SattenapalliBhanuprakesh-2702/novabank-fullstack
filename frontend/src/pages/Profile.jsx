@@ -1,8 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Trash2 } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+
+function compressImageToDataUrl(file, size = 160, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file"));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function Profile() {
+  const { user, token, login } = useAuth();
+  const fileInputRef = useRef(null);
+
   const [profile, setProfile] = useState(null);
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || "");
+  const [avatarLoading, setAvatarLoading] = useState(false);
+
   const [form, setForm] = useState({
     full_name: "",
     phone: "",
@@ -24,10 +56,19 @@ export default function Profile() {
   const [status, setStatus] = useState({ type: "", message: "" });
   const [loading, setLoading] = useState(false);
 
+  function syncAuthAvatar(newUrl) {
+    if (user && token) {
+      login(token, { ...user, avatar_url: newUrl });
+    }
+  }
+
   async function loadProfile() {
     try {
       const data = await apiRequest("/me/profile");
       setProfile(data);
+      const loadedAvatar = data.customer.avatar_url || "";
+      setAvatarUrl(loadedAvatar);
+      syncAuthAvatar(loadedAvatar);
       setForm({
         full_name: data.customer.full_name || "",
         phone: data.customer.phone || "",
@@ -50,6 +91,50 @@ export default function Profile() {
     }, 1000);
     return () => clearInterval(timer);
   }, [cooldown]);
+
+  async function handleAvatarChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setStatus({ type: "error", message: "Please select a valid image file." });
+      return;
+    }
+    setAvatarLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      const res = await apiRequest("/me/avatar", {
+        method: "PUT",
+        body: JSON.stringify({ avatar_url: dataUrl }),
+      });
+      setAvatarUrl(res.avatar_url || "");
+      syncAuthAvatar(res.avatar_url || "");
+      setStatus({ type: "success", message: "Profile picture updated!" });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setAvatarLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleAvatarRemove() {
+    setAvatarLoading(true);
+    setStatus({ type: "", message: "" });
+    try {
+      await apiRequest("/me/avatar", {
+        method: "PUT",
+        body: JSON.stringify({ avatar_url: "" }),
+      });
+      setAvatarUrl("");
+      syncAuthAvatar("");
+      setStatus({ type: "success", message: "Profile picture removed." });
+    } catch (err) {
+      setStatus({ type: "error", message: String(err.message || err) });
+    } finally {
+      setAvatarLoading(false);
+    }
+  }
 
   async function handleProfileSave(e) {
     e.preventDefault();
@@ -175,13 +260,20 @@ export default function Profile() {
     );
   }
 
+  const initials = (profile.customer.full_name || "U")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
+
   return (
     <div className="page-content">
       <div className="page-header">
         <div>
           <h1>My Profile</h1>
           <p className="subtitle">
-            Manage your details, branch, email history, and account IDs
+            Manage your photo, details, branch, email history, and account IDs
           </p>
         </div>
       </div>
@@ -196,6 +288,89 @@ export default function Profile() {
         </div>
       )}
 
+      {/* Profile Picture Panel */}
+      <div className="panel form-panel">
+        <h3>Profile Picture</h3>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "1.25rem",
+            marginTop: "0.85rem",
+            flexWrap: "wrap",
+          }}
+        >
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt="Profile avatar"
+              style={{
+                width: 84,
+                height: 84,
+                borderRadius: "999px",
+                objectFit: "cover",
+                border: "2px solid rgba(59, 130, 246, 0.55)",
+                boxShadow: "0 6px 18px rgba(0, 0, 0, 0.35)",
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 84,
+                height: 84,
+                borderRadius: "999px",
+                background: "linear-gradient(135deg, #2563eb, #10b981)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "1.75rem",
+                fontWeight: 700,
+                color: "#fff",
+                border: "2px solid rgba(255, 255, 255, 0.18)",
+              }}
+            >
+              {initials}
+            </div>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarChange}
+                style={{ display: "none" }}
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ marginTop: 0 }}
+                disabled={avatarLoading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Camera size={15} />
+                <span>{avatarLoading ? "Saving..." : "Upload Photo"}</span>
+              </button>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  className="btn-logout"
+                  disabled={avatarLoading}
+                  onClick={handleAvatarRemove}
+                >
+                  <Trash2 size={15} />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+            <p className="subtitle" style={{ marginBottom: 0, fontSize: "0.8rem" }}>
+              Auto-cropped & compressed to 160×160 JPEG for fast loading.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="panel form-panel">
         <h3>My Accounts</h3>
         {profile.accounts.map((acc) => (
@@ -207,7 +382,7 @@ export default function Profile() {
         ))}
       </div>
 
-      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+      <div className="panel form-panel">
         <h3>Profile Details</h3>
         <form onSubmit={handleProfileSave}>
           <label>Customer ID</label>
@@ -250,7 +425,7 @@ export default function Profile() {
         </form>
       </div>
 
-      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+      <div className="panel form-panel">
         <h3>Update Email (Requires OTP Verification)</h3>
         <p className="subtitle">Current Email: {profile.customer.email}</p>
 
@@ -329,7 +504,7 @@ export default function Profile() {
         )}
       </div>
 
-      <div className="panel form-panel" style={{ marginTop: "1rem" }}>
+      <div className="panel form-panel">
         <h3>Change Password</h3>
         <form onSubmit={handleChangePassword}>
           <label htmlFor="current-password">Current Password</label>
