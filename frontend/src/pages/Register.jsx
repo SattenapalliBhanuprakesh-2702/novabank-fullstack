@@ -62,7 +62,6 @@ export default function Register({ onSwitchToLogin }) {
               type="text"
               required
               minLength={2}
-              placeholder="Bhanu Prakash"
               value={form.full_name}
               onChange={(e) => updateField("full_name", e.target.value)}
             />
@@ -72,7 +71,6 @@ export default function Register({ onSwitchToLogin }) {
               id="reg-email"
               type="email"
               required
-              placeholder="you@example.com"
               value={form.email}
               onChange={(e) => updateField("email", e.target.value)}
             />
@@ -83,7 +81,6 @@ export default function Register({ onSwitchToLogin }) {
               type="tel"
               required
               minLength={7}
-              placeholder="9876543210"
               value={form.phone}
               onChange={(e) => updateField("phone", e.target.value)}
             />
@@ -94,7 +91,6 @@ export default function Register({ onSwitchToLogin }) {
               type="password"
               required
               minLength={6}
-              placeholder="Minimum 6 characters"
               value={form.password}
               onChange={(e) => updateField("password", e.target.value)}
             />
