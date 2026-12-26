@@ -18,6 +18,8 @@ function compressImageToDataUrl(file, size = 160, quality = 0.82) {
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
+        ctx.fillStyle = "#111a2e";
+        ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
@@ -95,8 +97,9 @@ export default function Profile() {
   async function handleAvatarChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setStatus({ type: "error", message: "Please select a valid image file." });
+    const validExt = /\.(png|jpe?g|webp|gif)$/i.test(file.name || "");
+    if (!file.type.startsWith("image/") && !validExt) {
+      setStatus({ type: "error", message: "Please select a PNG, JPG, or WEBP image." });
       return;
     }
     setAvatarLoading(true);
@@ -338,7 +341,7 @@ export default function Profile() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp,image/*"
                 onChange={handleAvatarChange}
                 style={{ display: "none" }}
               />
