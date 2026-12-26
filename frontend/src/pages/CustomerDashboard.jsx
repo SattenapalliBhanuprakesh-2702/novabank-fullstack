@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { CreditCard, Download, RefreshCw, TrendingUp, Wallet } from "lucide-react";
+import {
+  CreditCard,
+  Download,
+  Lock,
+  RefreshCw,
+  TrendingUp,
+  Unlock,
+  Wallet,
+} from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BankCard from "../components/BankCard";
@@ -17,6 +25,11 @@ export default function CustomerDashboard({ onGoToTransfers }) {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [downloading, setDownloading] = useState(false);
+
+  const [dailyLimitInput, setDailyLimitInput] = useState("5000");
+  const [updatingControls, setUpdatingControls] = useState(false);
+  const [controlMsg, setControlMsg] = useState({ type: "", text: "" });
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -31,6 +44,7 @@ export default function CustomerDashboard({ onGoToTransfers }) {
           data.find((a) => a.account_id === selectedAccount?.account_id) ||
           data[0];
         setSelectedAccount(current);
+        setDailyLimitInput(String(current.daily_limit ?? 5000));
       }
     } catch (err) {
       setError(err.message);
@@ -45,6 +59,61 @@ export default function CustomerDashboard({ onGoToTransfers }) {
       setTransactions(data);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleToggleFreeze() {
+    if (!selectedAccount) return;
+    const nextStatus =
+      selectedAccount.status === "active" ? "frozen" : "active";
+    setUpdatingControls(true);
+    setControlMsg({ type: "", text: "" });
+    try {
+      await apiRequest(`/accounts/${selectedAccount.account_id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setControlMsg({
+        type: "ok",
+        text: `Account #${selectedAccount.account_id} is now ${nextStatus}.`,
+      });
+      await loadAccounts();
+    } catch (err) {
+      setControlMsg({ type: "err", text: err.message });
+    } finally {
+      setUpdatingControls(false);
+    }
+  }
+
+  async function handleSaveLimit() {
+    if (!selectedAccount) return;
+    const val = Number(dailyLimitInput);
+    if (Number.isNaN(val) || val < 100 || val > 50000) {
+      setControlMsg({
+        type: "err",
+        text: "Daily limit must be between $100 and $50,000.",
+      });
+      return;
+    }
+    setUpdatingControls(true);
+    setControlMsg({ type: "", text: "" });
+    try {
+      await apiRequest(`/accounts/${selectedAccount.account_id}/limit`, {
+        method: "PATCH",
+        body: JSON.stringify({ daily_limit: val }),
+      });
+      setControlMsg({
+        type: "ok",
+        text: `Daily transfer limit updated to $${val.toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}.`,
+      });
+      await loadAccounts();
+    } catch (err) {
+      setControlMsg({ type: "err", text: err.message });
+    } finally {
+      setUpdatingControls(false);
     }
   }
 
@@ -96,6 +165,7 @@ export default function CustomerDashboard({ onGoToTransfers }) {
   useEffect(() => {
     if (selectedAccount?.account_id) {
       loadTransactions(selectedAccount.account_id);
+      setDailyLimitInput(String(selectedAccount.daily_limit ?? 5000));
     }
   }, [selectedAccount?.account_id]);
 
@@ -179,12 +249,122 @@ export default function CustomerDashboard({ onGoToTransfers }) {
                 key={acc.account_id}
                 account={acc}
                 isSelected={selectedAccount?.account_id === acc.account_id}
-                onSelect={(clicked) => setSelectedAccount(clicked)}
+                onSelect={(clicked) => {
+                  setSelectedAccount(clicked);
+                  setControlMsg({ type: "", text: "" });
+                }}
               />
             ))}
           </div>
         )}
       </section>
+
+      {selectedAccount && (
+        <div
+          className="panel"
+          style={{
+            marginBottom: "1rem",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "1rem",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+          }}
+        >
+          <div>
+            <h4 style={{ margin: "0 0 0.25rem 0" }}>
+              Account #{selectedAccount.account_id} Controls
+            </h4>
+            <p className="subtitle" style={{ margin: 0, fontSize: "0.85rem" }}>
+              Status:{" "}
+              <strong>{selectedAccount.status.toUpperCase()}</strong> • Daily
+              Limit:{" "}
+              <strong>
+                $
+                {Number(selectedAccount.daily_limit ?? 5000).toLocaleString(
+                  undefined,
+                  { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                )}
+              </strong>
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.75rem",
+              alignItems: "flex-end",
+            }}
+          >
+            <div>
+              <label
+                htmlFor="daily-limit-input"
+                style={{
+                  display: "block",
+                  fontSize: "0.8rem",
+                  marginBottom: "0.25rem",
+                }}
+              >
+                Daily Transfer Limit ($)
+              </label>
+              <input
+                id="daily-limit-input"
+                type="number"
+                min="100"
+                max="50000"
+                step="100"
+                value={dailyLimitInput}
+                onChange={(e) => setDailyLimitInput(e.target.value)}
+                style={{ width: "130px" }}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={updatingControls}
+              onClick={handleSaveLimit}
+            >
+              Save Limit
+            </button>
+
+            <button
+              type="button"
+              className={
+                selectedAccount.status === "active"
+                  ? "btn-logout"
+                  : "btn-primary"
+              }
+              disabled={updatingControls}
+              onClick={handleToggleFreeze}
+            >
+              {selectedAccount.status === "active" ? (
+                <>
+                  <Lock size={14} />
+                  <span>Freeze Account</span>
+                </>
+              ) : (
+                <>
+                  <Unlock size={14} />
+                  <span>Unfreeze Account</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {controlMsg.text && (
+            <div
+              className={`alert ${
+                controlMsg.type === "ok" ? "alert-ok" : "alert-err"
+              }`}
+              style={{ width: "100%", marginTop: "0.25rem" }}
+            >
+              {controlMsg.text}
+            </div>
+          )}
+        </div>
+      )}
 
       {selectedAccount && (
         <div
@@ -202,7 +382,11 @@ export default function CustomerDashboard({ onGoToTransfers }) {
             <div>
               <label
                 htmlFor="stmt-start"
-                style={{ display: "block", fontSize: "0.8rem", marginBottom: "0.25rem" }}
+                style={{
+                  display: "block",
+                  fontSize: "0.8rem",
+                  marginBottom: "0.25rem",
+                }}
               >
                 Start Date (optional)
               </label>
@@ -216,7 +400,11 @@ export default function CustomerDashboard({ onGoToTransfers }) {
             <div>
               <label
                 htmlFor="stmt-end"
-                style={{ display: "block", fontSize: "0.8rem", marginBottom: "0.25rem" }}
+                style={{
+                  display: "block",
+                  fontSize: "0.8rem",
+                  marginBottom: "0.25rem",
+                }}
               >
                 End Date (optional)
               </label>
@@ -236,7 +424,9 @@ export default function CustomerDashboard({ onGoToTransfers }) {
             onClick={handleDownloadStatement}
           >
             <Download size={15} />
-            <span>{downloading ? "Downloading..." : "Download CSV Statement"}</span>
+            <span>
+              {downloading ? "Downloading..." : "Download CSV Statement"}
+            </span>
           </button>
         </div>
       )}

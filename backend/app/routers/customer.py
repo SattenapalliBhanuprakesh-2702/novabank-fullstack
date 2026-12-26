@@ -16,7 +16,7 @@ def my_accounts(user: dict = Depends(parse_token)):
     with get_conn() as conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT account_id, account_number, account_type, balance, status, created_at
+            SELECT account_id, account_number, account_type, balance, status, daily_limit, created_at
             FROM accounts
             WHERE customer_id = %s
             ORDER BY account_id
@@ -218,3 +218,76 @@ def download_statement_csv(
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+from pydantic import BaseModel, Field
+
+
+class AccountStatusRequest(BaseModel):
+    status: str = Field(pattern="^(active|frozen)$")
+
+
+class AccountLimitRequest(BaseModel):
+    daily_limit: float = Field(ge=100, le=50000)
+
+
+@router.patch("/accounts/{account_id}/status")
+def update_account_status(
+    account_id: int,
+    payload: AccountStatusRequest,
+    user: dict = Depends(parse_token),
+):
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT customer_id FROM accounts WHERE account_id = %s",
+            (account_id,),
+        )
+        acc = cur.fetchone()
+        if not acc:
+            raise HTTPException(status_code=404, detail="Account not found")
+        if user["role"] == "customer" and acc["customer_id"] != user["user_id"]:
+            raise HTTPException(status_code=403, detail="Not authorized for this account")
+
+        cur.execute(
+            """
+            UPDATE accounts
+            SET status = %s
+            WHERE account_id = %s
+            RETURNING account_id, status
+            """,
+            (payload.status, account_id),
+        )
+        updated = cur.fetchone()
+        conn.commit()
+        return updated
+
+
+@router.patch("/accounts/{account_id}/limit")
+def update_account_limit(
+    account_id: int,
+    payload: AccountLimitRequest,
+    user: dict = Depends(parse_token),
+):
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT customer_id FROM accounts WHERE account_id = %s",
+            (account_id,),
+        )
+        acc = cur.fetchone()
+        if not acc:
+            raise HTTPException(status_code=404, detail="Account not found")
+        if user["role"] == "customer" and acc["customer_id"] != user["user_id"]:
+            raise HTTPException(status_code=403, detail="Not authorized for this account")
+
+        cur.execute(
+            """
+            UPDATE accounts
+            SET daily_limit = %s
+            WHERE account_id = %s
+            RETURNING account_id, daily_limit
+            """,
+            (payload.daily_limit, account_id),
+        )
+        updated = cur.fetchone()
+        conn.commit()
+        return updated

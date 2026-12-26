@@ -72,7 +72,7 @@ def transfer(
 
         cur.execute(
             """
-            SELECT a.account_id, a.customer_id, a.balance, a.status, c.email
+            SELECT a.account_id, a.customer_id, a.balance, a.status, a.daily_limit, c.email
             FROM accounts a
             JOIN customers c ON c.customer_id = a.customer_id
             WHERE a.account_id IN (%s, %s)
@@ -96,6 +96,26 @@ def transfer(
             )
         if src["balance"] < payload.amount:
             raise HTTPException(status_code=400, detail="Insufficient balance")
+
+        # Enforce daily outgoing transfer limit
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(amount), 0) AS sent_today
+            FROM transactions
+            WHERE account_id = %s
+              AND txn_type = 'transfer_out'
+              AND txn_timestamp >= CURRENT_DATE
+            """,
+            (src["account_id"],),
+        )
+        sent_today = float(cur.fetchone()["sent_today"])
+        daily_limit = float(src.get("daily_limit") or 5000.00)
+        if sent_today + payload.amount > daily_limit:
+            remaining = max(0.0, daily_limit - sent_today)
+            raise HTTPException(
+                status_code=400,
+                detail=f"Daily transfer limit exceeded (${daily_limit:,.2f}/day). Remaining today: ${remaining:,.2f}",
+            )
 
         cur.execute(
             "UPDATE accounts SET balance = balance - %s WHERE account_id = %s RETURNING balance",
