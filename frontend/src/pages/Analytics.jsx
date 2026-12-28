@@ -3,6 +3,7 @@ import {
   Activity,
   Building2,
   Calendar,
+  Download,
   RefreshCw,
   TrendingUp,
   Users,
@@ -98,6 +99,26 @@ export default function Analytics() {
     }
   };
 
+  const handleExportCsv = () => {
+    if (!data) return;
+    const rows = [
+      ["Section", "Name / Month", "Transactions", "Amount (INR)"],
+      ...data.branch_volume.map((b) => ["Branch Volume", b.branch_name, b.txn_count, b.total_volume]),
+      ...data.monthly_flow.map((m) => ["Monthly Net Flow", `${m.month_name} ${m.year_num}`, m.txn_count, m.net_flow]),
+      ...data.top_customers.map((c, i) => [`Top Customer #${i + 1}`, c.full_name, c.txn_count, c.total_volume]),
+    ];
+    const csv = rows
+      .map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `novabank-analytics-top${topLimit}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading && !data) {
     return (
       <div style={{ padding: "2rem", color: "#94a3b8", fontSize: "0.95rem" }}>
@@ -177,6 +198,27 @@ export default function Analytics() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.4rem" }}>
+          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.45rem",
+                padding: "0.6rem 0.95rem",
+                borderRadius: "10px",
+                border: "1px solid rgba(148, 163, 184, 0.3)",
+                background: "rgba(15, 23, 42, 0.85)",
+                color: "#e2e8f0",
+                fontSize: "0.86rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <Download size={15} />
+              <span>Export CSV</span>
+            </button>
           <button
             type="button"
             onClick={handleRunEtl}
@@ -200,6 +242,7 @@ export default function Analytics() {
             <RefreshCw size={15} />
             <span>{syncing ? "Syncing ETL..." : "Run ETL Now"}</span>
           </button>
+          </div>
           {syncMessage && (
             <span
               style={{
