@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
+import {
+  Activity,
+  Building2,
+  Calendar,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "https://novabank-api.bhanuprakash.me";
+
+const TOP_OPTIONS = [5, 10, 15, 25, 50, 100];
 
 const formatINR = (val) =>
   new Intl.NumberFormat("en-IN", {
@@ -10,128 +20,256 @@ const formatINR = (val) =>
     maximumFractionDigits: 2,
   }).format(val || 0);
 
+const cardStyle = {
+  background: "linear-gradient(145deg, rgba(17, 24, 39, 0.92), rgba(15, 23, 42, 0.92))",
+  border: "1px solid rgba(148, 163, 184, 0.14)",
+  borderRadius: "16px",
+  padding: "1.4rem",
+  boxShadow: "0 12px 30px rgba(0, 0, 0, 0.28)",
+};
+
+const iconBadgeStyle = (bg, color) => ({
+  width: 40,
+  height: 40,
+  borderRadius: "12px",
+  background: bg,
+  color,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+});
+
 export default function Analytics() {
   const [data, setData] = useState(null);
+  const [topLimit, setTopLimit] = useState(5);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch(`${API_BASE}/analytics/summary`)
+    setLoading(true);
+    fetch(`${API_BASE}/analytics/summary?limit=${topLimit}`)
       .then((res) => {
         if (!res.ok) throw new Error("Failed to load analytics data");
         return res.json();
       })
-      .then(setData)
+      .then((json) => {
+        setData(json);
+        setError("");
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [topLimit]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="p-6 text-slate-600">Loading Star Schema analytics...</div>
+      <div style={{ padding: "2rem", color: "#94a3b8", fontSize: "0.95rem" }}>
+        Loading Star Schema warehouse analytics...
+      </div>
     );
   }
 
   if (error) {
     return (
-      <div className="p-6 text-red-600">Error: {error}</div>
+      <div
+        style={{
+          padding: "1.5rem",
+          margin: "2rem",
+          borderRadius: "12px",
+          background: "rgba(239, 68, 68, 0.12)",
+          border: "1px solid rgba(239, 68, 68, 0.3)",
+          color: "#fca5a5",
+        }}
+      >
+        Error loading analytics: {error}
+      </div>
     );
   }
 
   const { totals, branch_volume, monthly_flow, top_customers } = data;
+  const maxBranchVol = Math.max(
+    ...branch_volume.map((b) => Number(b.total_volume) || 0),
+    1
+  );
+  const maxCustomerVol = Math.max(
+    ...top_customers.map((c) => Number(c.total_volume) || 0),
+    1
+  );
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">
+    <div style={{ padding: "2rem", color: "#f8fafc", maxWidth: "1200px" }}>
+      {/* Header */}
+      <div style={{ marginBottom: "1.75rem" }}>
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.45rem",
+            padding: "0.3rem 0.75rem",
+            borderRadius: "999px",
+            background: "rgba(59, 130, 246, 0.14)",
+            border: "1px solid rgba(59, 130, 246, 0.3)",
+            color: "#60a5fa",
+            fontSize: "0.75rem",
+            fontWeight: 600,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            marginBottom: "0.65rem",
+          }}
+        >
+          <Activity size={13} />
+          <span>Data Warehouse &middot; Admin Only</span>
+        </div>
+        <h1 style={{ fontSize: "1.9rem", fontWeight: 700, margin: 0 }}>
           Warehouse Analytics
         </h1>
-        <p className="text-sm text-slate-500">
-          Powered by NovaBank Star Schema (`dw`) &middot; Updated daily at 12:00 AM IST
+        <p style={{ color: "#94a3b8", marginTop: "0.35rem", fontSize: "0.92rem" }}>
+          NovaBank Star Schema (<code>dw</code>) &middot; Automated daily refresh at 12:00 AM IST
         </p>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-          <p className="text-sm text-slate-500">Total Transactions</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1">
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: "1rem",
+          marginBottom: "1.5rem",
+        }}
+      >
+        <div style={cardStyle}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: "#94a3b8", fontSize: "0.85rem", fontWeight: 500 }}>
+              Total Transactions
+            </span>
+            <div style={iconBadgeStyle("rgba(59, 130, 246, 0.16)", "#60a5fa")}>
+              <Activity size={18} />
+            </div>
+          </div>
+          <div style={{ fontSize: "1.85rem", fontWeight: 700, marginTop: "0.75rem" }}>
             {totals?.total_txns ?? 0}
-          </p>
+          </div>
+          <div style={{ color: "#64748b", fontSize: "0.8rem", marginTop: "0.25rem" }}>
+            Synced from OLTP ledger
+          </div>
         </div>
-        <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-          <p className="text-sm text-slate-500">Total Volume</p>
-          <p className="text-2xl font-bold text-blue-600 mt-1">
+
+        <div style={cardStyle}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: "#94a3b8", fontSize: "0.85rem", fontWeight: 500 }}>
+              Total Volume
+            </span>
+            <div style={iconBadgeStyle("rgba(99, 102, 241, 0.16)", "#818cf8")}>
+              <Wallet size={18} />
+            </div>
+          </div>
+          <div style={{ fontSize: "1.85rem", fontWeight: 700, marginTop: "0.75rem", color: "#93c5fd" }}>
             {formatINR(totals?.total_volume)}
-          </p>
+          </div>
+          <div style={{ color: "#64748b", fontSize: "0.8rem", marginTop: "0.25rem" }}>
+            Gross transaction value
+          </div>
         </div>
-        <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-          <p className="text-sm text-slate-500">Net Cash Flow</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
+
+        <div style={cardStyle}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: "#94a3b8", fontSize: "0.85rem", fontWeight: 500 }}>
+              Net Cash Flow
+            </span>
+            <div style={iconBadgeStyle("rgba(16, 185, 129, 0.16)", "#34d399")}>
+              <TrendingUp size={18} />
+            </div>
+          </div>
+          <div style={{ fontSize: "1.85rem", fontWeight: 700, marginTop: "0.75rem", color: "#34d399" }}>
             {formatINR(totals?.net_flow)}
-          </p>
+          </div>
+          <div style={{ color: "#64748b", fontSize: "0.8rem", marginTop: "0.25rem" }}>
+            Inflows minus outflows
+          </div>
         </div>
       </div>
 
-      {/* Tables Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Middle Grid: Branch Volume & Monthly Net Flow */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+          gap: "1.25rem",
+          marginBottom: "1.5rem",
+        }}
+      >
         {/* Volume by Branch */}
-        <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-          <h2 className="text-lg font-semibold text-slate-800 mb-3">
-            Volume by Branch
-          </h2>
-          <table className="w-full text-sm text-left">
-            <thead className="text-slate-500 border-b">
-              <tr>
-                <th className="py-2">Branch</th>
-                <th className="py-2 text-right">Txns</th>
-                <th className="py-2 text-right">Total Volume</th>
-              </tr>
-            </thead>
-            <tbody>
-              {branch_volume.map((b, i) => (
-                <tr key={i} className="border-b last:border-0">
-                  <td className="py-2 font-medium text-slate-700">
-                    {b.branch_name}
-                  </td>
-                  <td className="py-2 text-right text-slate-600">
-                    {b.txn_count}
-                  </td>
-                  <td className="py-2 text-right font-semibold text-slate-800">
-                    {formatINR(b.total_volume)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", marginBottom: "1.1rem" }}>
+            <Building2 size={18} color="#60a5fa" />
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 600, margin: 0 }}>
+              Volume by Branch
+            </h2>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
+            {branch_volume.map((b, i) => {
+              const pct = Math.max(((Number(b.total_volume) || 0) / maxBranchVol) * 100, 4);
+              return (
+                <div key={i}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.88rem", marginBottom: "0.35rem" }}>
+                    <span style={{ color: "#e2e8f0", fontWeight: 500 }}>
+                      {b.branch_name}
+                      <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "0.45rem" }}>
+                        ({b.txn_count} txns)
+                      </span>
+                    </span>
+                    <span style={{ color: "#93c5fd", fontWeight: 600 }}>
+                      {formatINR(b.total_volume)}
+                    </span>
+                  </div>
+                  <div style={{ height: 8, borderRadius: "999px", background: "rgba(30, 41, 59, 0.9)", overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${pct}%`,
+                        height: "100%",
+                        borderRadius: "999px",
+                        background: "linear-gradient(90deg, #2563eb, #38bdf8)",
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Monthly Net Flow */}
-        <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-          <h2 className="text-lg font-semibold text-slate-800 mb-3">
-            Monthly Net Flow
-          </h2>
-          <table className="w-full text-sm text-left">
-            <thead className="text-slate-500 border-b">
-              <tr>
-                <th className="py-2">Month</th>
-                <th className="py-2 text-right">Txns</th>
-                <th className="py-2 text-right">Net Flow</th>
+        <div style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", marginBottom: "1.1rem" }}>
+            <Calendar size={18} color="#34d399" />
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 600, margin: 0 }}>
+              Monthly Net Flow
+            </h2>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem" }}>
+            <thead>
+              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.16)", color: "#64748b", textAlign: "left" }}>
+                <th style={{ padding: "0.55rem 0", fontWeight: 500 }}>Month</th>
+                <th style={{ padding: "0.55rem 0", fontWeight: 500, textAlign: "right" }}>Txns</th>
+                <th style={{ padding: "0.55rem 0", fontWeight: 500, textAlign: "right" }}>Net Flow</th>
               </tr>
             </thead>
             <tbody>
               {monthly_flow.map((m, i) => (
-                <tr key={i} className="border-b last:border-0">
-                  <td className="py-2 font-medium text-slate-700">
+                <tr key={i} style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.08)" }}>
+                  <td style={{ padding: "0.7rem 0", color: "#e2e8f0", fontWeight: 500 }}>
                     {m.month_name} {m.year_num}
                   </td>
-                  <td className="py-2 text-right text-slate-600">
+                  <td style={{ padding: "0.7rem 0", color: "#94a3b8", textAlign: "right" }}>
                     {m.txn_count}
                   </td>
                   <td
-                    className={`py-2 text-right font-semibold ${
-                      m.net_flow >= 0 ? "text-emerald-600" : "text-red-600"
-                    }`}
+                    style={{
+                      padding: "0.7rem 0",
+                      textAlign: "right",
+                      fontWeight: 600,
+                      color: m.net_flow >= 0 ? "#34d399" : "#f87171",
+                    }}
                   >
                     {formatINR(m.net_flow)}
                   </td>
@@ -142,35 +280,80 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Top 5 Customers */}
-      <div className="bg-white rounded-xl shadow p-5 border border-slate-100">
-        <h2 className="text-lg font-semibold text-slate-800 mb-3">
-          Top 5 Customers by Volume
-        </h2>
-        <table className="w-full text-sm text-left">
-          <thead className="text-slate-500 border-b">
-            <tr>
-              <th className="py-2">Customer</th>
-              <th className="py-2 text-right">Txns</th>
-              <th className="py-2 text-right">Total Volume</th>
-            </tr>
-          </thead>
-          <tbody>
-            {top_customers.map((c, i) => (
-              <tr key={i} className="border-b last:border-0">
-                <td className="py-2 font-medium text-slate-700">
-                  {c.full_name}
-                </td>
-                <td className="py-2 text-right text-slate-600">
-                  {c.txn_count}
-                </td>
-                <td className="py-2 text-right font-semibold text-slate-800">
-                  {formatINR(c.total_volume)}
-                </td>
-              </tr>
+      {/* Top N Customers with Dropdown */}
+      <div style={cardStyle}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "0.75rem",
+            marginBottom: "1.1rem",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+            <Users size={18} color="#a78bfa" />
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 600, margin: 0 }}>
+              Top {topLimit} Customers by Volume
+            </h2>
+          </div>
+
+          <select
+            value={topLimit}
+            onChange={(e) => setTopLimit(Number(e.target.value))}
+            aria-label="Select number of top customers"
+            style={{
+              background: "#0f172a",
+              color: "#f8fafc",
+              border: "1px solid rgba(148, 163, 184, 0.28)",
+              borderRadius: "8px",
+              padding: "0.4rem 0.75rem",
+              fontSize: "0.85rem",
+              fontWeight: 500,
+              cursor: "pointer",
+              outline: "none",
+            }}
+          >
+            {TOP_OPTIONS.map((n) => (
+              <option key={n} value={n} style={{ background: "#0f172a", color: "#f8fafc" }}>
+                Top {n}
+              </option>
             ))}
-          </tbody>
-        </table>
+          </select>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.95rem", opacity: loading ? 0.6 : 1, transition: "opacity 0.2s" }}>
+          {top_customers.map((c, i) => {
+            const pct = Math.max(((Number(c.total_volume) || 0) / maxCustomerVol) * 100, 3);
+            return (
+              <div key={i}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.88rem", marginBottom: "0.35rem" }}>
+                  <span style={{ color: "#e2e8f0", fontWeight: 500 }}>
+                    <span style={{ color: "#64748b", marginRight: "0.5rem" }}>#{i + 1}</span>
+                    {c.full_name}
+                    <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "0.45rem" }}>
+                      ({c.txn_count} txns)
+                    </span>
+                  </span>
+                  <span style={{ color: "#f8fafc", fontWeight: 600 }}>
+                    {formatINR(c.total_volume)}
+                  </span>
+                </div>
+                <div style={{ height: 7, borderRadius: "999px", background: "rgba(30, 41, 59, 0.9)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${pct}%`,
+                      height: "100%",
+                      borderRadius: "999px",
+                      background: "linear-gradient(90deg, #6366f1, #10b981)",
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

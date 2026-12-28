@@ -1,11 +1,13 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from app.database import get_conn
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
 @router.get("/summary")
-def get_analytics_summary():
+def get_analytics_summary(
+    limit: int = Query(default=5, ge=1, le=500, description="Number of top customers to return")
+):
     with get_conn() as conn, conn.cursor() as cur:
         # 1. Volume by Branch
         cur.execute(
@@ -37,7 +39,7 @@ def get_analytics_summary():
         )
         monthly_flow = cur.fetchall()
 
-        # 3. Top 5 Customers by Volume
+        # 3. Top N Customers by Volume
         cur.execute(
             """
             SELECT c.full_name,
@@ -47,8 +49,9 @@ def get_analytics_summary():
             JOIN dw.dim_customer c ON f.customer_key = c.customer_key
             GROUP BY c.full_name
             ORDER BY total_volume DESC
-            LIMIT 5;
-            """
+            LIMIT %s;
+            """,
+            (limit,),
         )
         top_customers = cur.fetchall()
 
@@ -68,4 +71,5 @@ def get_analytics_summary():
         "branch_volume": branch_volume,
         "monthly_flow": monthly_flow,
         "top_customers": top_customers,
+        "limit": limit,
     }
