@@ -4,6 +4,7 @@ import {
   Download,
   Lock,
   RefreshCw,
+  Search,
   TrendingUp,
   Unlock,
   Wallet,
@@ -22,6 +23,8 @@ export default function CustomerDashboard({ onGoToTransfers }) {
   const [accounts, setAccounts] = useState([]);
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [txnSearch, setTxnSearch] = useState("");
+  const [txnTypeFilter, setTxnTypeFilter] = useState("ALL");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [downloading, setDownloading] = useState(false);
@@ -168,6 +171,19 @@ export default function CustomerDashboard({ onGoToTransfers }) {
       setDailyLimitInput(String(selectedAccount.daily_limit ?? 5000));
     }
   }, [selectedAccount?.account_id]);
+
+  const filteredTransactions = transactions.filter((t) => {
+    const typeVal = String(t.txn_type || t.type || "").toUpperCase();
+    const matchesType = txnTypeFilter === "ALL" || typeVal === txnTypeFilter;
+    const q = txnSearch.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      String(t.description || t.note || "").toLowerCase().includes(q) ||
+      typeVal.toLowerCase().includes(q) ||
+      String(t.amount || "").toLowerCase().includes(q) ||
+      String(t.txn_id || t.id || "").toLowerCase().includes(q);
+    return matchesType && matchesQuery;
+  });
 
   const totalBalance = accounts.reduce(
     (sum, acc) => sum + Number(acc.balance),
@@ -431,7 +447,55 @@ export default function CustomerDashboard({ onGoToTransfers }) {
         </div>
       )}
 
-      <TxnTable transactions={transactions} />
+      <div
+        className="panel"
+        style={{
+          marginBottom: "1rem",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.75rem",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            flex: "1 1 240px",
+          }}
+        >
+          <Search size={16} color="#94a3b8" />
+          <input
+            type="text"
+            placeholder="Search by description, type, amount, or ID..."
+            value={txnSearch}
+            onChange={(e) => setTxnSearch(e.target.value)}
+            style={{ width: "100%" }}
+          />
+        </div>
+
+        <select
+          value={txnTypeFilter}
+          onChange={(e) => setTxnTypeFilter(e.target.value)}
+          aria-label="Filter transactions by type"
+          style={{
+            padding: "0.45rem 0.75rem",
+            borderRadius: "8px",
+            background: "#0f172a",
+            color: "#f8fafc",
+            border: "1px solid rgba(148, 163, 184, 0.28)",
+          }}
+        >
+          <option value="ALL">All Types</option>
+          <option value="DEPOSIT">Deposits</option>
+          <option value="WITHDRAWAL">Withdrawals</option>
+          <option value="TRANSFER">Transfers</option>
+        </select>
+      </div>
+
+      <TxnTable transactions={filteredTransactions} />
     </div>
   );
 }
