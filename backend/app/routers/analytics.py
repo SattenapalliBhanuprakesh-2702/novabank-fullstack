@@ -2,6 +2,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import subprocess
 import sys
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.database import get_conn
@@ -14,7 +15,7 @@ ETL_SCRIPT = Path.home() / "novabank-fullstack/backend/etl_pipeline.py"
 ETL_LOG = Path.home() / "novabank-etl.log"
 
 
-def get_last_synced() -> str | None:
+def get_last_synced() -> Optional[str]:
     if ETL_LOG.exists():
         ts = datetime.fromtimestamp(ETL_LOG.stat().st_mtime, tz=IST)
         return ts.strftime("%d %b %Y, %I:%M %p IST")
@@ -24,26 +25,45 @@ def get_last_synced() -> str | None:
 @router.get("/summary")
 def get_analytics_summary(
     limit: int = Query(default=5, ge=1, le=500, description="Number of top customers to return"),
+    days: int = Query(default=0, ge=0, le=3650, description="0 = All Time, else last N days"),
+    txn_type: str = Query(default="ALL", description="ALL, DEPOSIT, WITHDRAWAL, or TRANSFER"),
     _admin: dict = Depends(require_admin),
 ):
+    conditions = []
+    params = []
+
+    if days > 0:
+        cutoff_key = int((datetime.now(tz=IST) - timedelta(days=days)).strftime("%Y%m%d"))
+        conditions.append("f.date_key >= %s")
+        params.append(cutoff_key)
+
+    clean_type = txn_type.strip().upper()
+    if clean_type and clean_type != "ALL":
+        conditions.append("UPPER(f.txn_type) = %s")
+        params.append(clean_type)
+
+    where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
     with get_conn() as conn, conn.cursor() as cur:
         # 1. Volume by Branch
         cur.execute(
-            """
+            f"""
             SELECT COALESCE(b.branch_name, 'Unassigned') AS branch_name,
                    COUNT(*) AS txn_count,
                    COALESCE(SUM(f.amount), 0)::FLOAT AS total_volume
             FROM dw.fact_transactions f
             LEFT JOIN dw.dim_branch b ON f.branch_key = b.branch_key
+            {where_sql}
             GROUP BY b.branch_name
             ORDER BY total_volume DESC;
-            """
+            """,
+            tuple(params),
         )
         branch_volume = cur.fetchall()
 
         # 2. Monthly Net Flow
         cur.execute(
-            """
+            f"""
             SELECT d.year_num,
                    d.month_num,
                    d.month_name,
@@ -51,36 +71,41 @@ def get_analytics_summary(
                    COALESCE(SUM(f.signed_amount), 0)::FLOAT AS net_flow
             FROM dw.fact_transactions f
             JOIN dw.dim_date d ON f.date_key = d.date_key
+            {where_sql}
             GROUP BY d.year_num, d.month_num, d.month_name
             ORDER BY d.year_num, d.month_num;
-            """
+            """,
+            tuple(params),
         )
         monthly_flow = cur.fetchall()
 
         # 3. Top N Customers by Volume
         cur.execute(
-            """
+            f"""
             SELECT c.full_name,
                    COUNT(*) AS txn_count,
                    COALESCE(SUM(f.amount), 0)::FLOAT AS total_volume
             FROM dw.fact_transactions f
             JOIN dw.dim_customer c ON f.customer_key = c.customer_key
+            {where_sql}
             GROUP BY c.full_name
             ORDER BY total_volume DESC
             LIMIT %s;
             """,
-            (limit,),
+            tuple(params + [limit]),
         )
         top_customers = cur.fetchall()
 
         # 4. Overall Totals
         cur.execute(
-            """
+            f"""
             SELECT COUNT(*) AS total_txns,
-                   COALESCE(SUM(amount), 0)::FLOAT AS total_volume,
-                   COALESCE(SUM(signed_amount), 0)::FLOAT AS net_flow
-            FROM dw.fact_transactions;
-            """
+                   COALESCE(SUM(f.amount), 0)::FLOAT AS total_volume,
+                   COALESCE(SUM(f.signed_amount), 0)::FLOAT AS net_flow
+            FROM dw.fact_transactions f
+            {where_sql};
+            """,
+            tuple(params),
         )
         totals = cur.fetchone()
 
@@ -90,6 +115,8 @@ def get_analytics_summary(
         "monthly_flow": monthly_flow,
         "top_customers": top_customers,
         "limit": limit,
+        "days": days,
+        "txn_type": clean_type,
         "last_synced": get_last_synced(),
     }
 

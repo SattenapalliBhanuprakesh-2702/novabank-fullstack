@@ -70,14 +70,16 @@ const tooltipStyle = {
 export default function Analytics() {
   const [data, setData] = useState(null);
   const [topLimit, setTopLimit] = useState(5);
+  const [dateDays, setDateDays] = useState(0);
+  const [txnType, setTxnType] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const [error, setError] = useState("");
 
-  const fetchSummary = useCallback((limit) => {
+  const fetchSummary = useCallback((limit, days, type) => {
     setLoading(true);
-    fetch(`${API_BASE}/analytics/summary?limit=${limit}`, {
+    fetch(`${API_BASE}/analytics/summary?limit=${limit}&days=${days}&txn_type=${type}`, {
       headers: {
         Authorization: `Bearer ${localStorage.getItem("novabank_token") || ""}`,
       },
@@ -98,8 +100,8 @@ export default function Analytics() {
   }, []);
 
   useEffect(() => {
-    fetchSummary(topLimit);
-  }, [topLimit, fetchSummary]);
+    fetchSummary(topLimit, dateDays, txnType);
+  }, [topLimit, dateDays, txnType, fetchSummary]);
 
   const handleRunEtl = async () => {
     setSyncing(true);
@@ -116,7 +118,7 @@ export default function Analytics() {
         throw new Error(json.detail || "ETL run failed");
       }
       setSyncMessage("ETL sync complete — warehouse updated.");
-      fetchSummary(topLimit);
+      fetchSummary(topLimit, dateDays, txnType);
     } catch (err) {
       setSyncMessage(`Sync error: ${err.message}`);
     } finally {
@@ -287,6 +289,49 @@ export default function Analytics() {
             </span>
           )}
         </div>
+      </div>
+
+      {/* Global BI Filter Bar */}
+      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1.25rem", alignItems: "center" }}>
+        <select
+          value={dateDays}
+          onChange={(e) => setDateDays(Number(e.target.value))}
+          aria-label="Filter by date range"
+          style={{
+            background: "#0f172a",
+            color: "#f8fafc",
+            border: "1px solid rgba(148, 163, 184, 0.28)",
+            borderRadius: "8px",
+            padding: "0.45rem 0.8rem",
+            fontSize: "0.85rem",
+            cursor: "pointer",
+          }}
+        >
+          <option value={0}>All Time</option>
+          <option value={7}>Last 7 Days</option>
+          <option value={30}>Last 30 Days</option>
+          <option value={90}>Last 90 Days</option>
+        </select>
+
+        <select
+          value={txnType}
+          onChange={(e) => setTxnType(e.target.value)}
+          aria-label="Filter by transaction type"
+          style={{
+            background: "#0f172a",
+            color: "#f8fafc",
+            border: "1px solid rgba(148, 163, 184, 0.28)",
+            borderRadius: "8px",
+            padding: "0.45rem 0.8rem",
+            fontSize: "0.85rem",
+            cursor: "pointer",
+          }}
+        >
+          <option value="ALL">All Types</option>
+          <option value="DEPOSIT">Deposits Only</option>
+          <option value="WITHDRAWAL">Withdrawals Only</option>
+          <option value="TRANSFER">Transfers Only</option>
+        </select>
       </div>
 
       {/* KPI Cards */}
