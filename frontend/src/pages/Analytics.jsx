@@ -48,8 +48,13 @@ export default function Analytics() {
 
   useEffect(() => {
     setLoading(true);
-    fetch(`${API_BASE}/analytics/summary?limit=${topLimit}`)
+    fetch(`${API_BASE}/analytics/summary?limit=${topLimit}`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("novabank_token") || ""}`,
+      },
+    })
       .then((res) => {
+        if (res.status === 401 || res.status === 403) throw new Error("Admin access required");
         if (!res.ok) throw new Error("Failed to load analytics data");
         return res.json();
       })

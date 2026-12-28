@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from app.database import get_conn
+from app.routers.admin import require_admin
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
 @router.get("/summary")
 def get_analytics_summary(
-    limit: int = Query(default=5, ge=1, le=500, description="Number of top customers to return")
+    limit: int = Query(default=5, ge=1, le=500, description="Number of top customers to return"),
+    _admin: dict = Depends(require_admin),
 ):
     with get_conn() as conn, conn.cursor() as cur:
         # 1. Volume by Branch
