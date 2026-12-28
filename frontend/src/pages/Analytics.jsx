@@ -9,6 +9,17 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "https://novabank-api.bhanuprakash.me";
@@ -20,6 +31,12 @@ const formatINR = (val) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
+  }).format(val || 0);
+
+const formatCompactINR = (val) =>
+  new Intl.NumberFormat("en-IN", {
+    notation: "compact",
+    maximumFractionDigits: 1,
   }).format(val || 0);
 
 const cardStyle = {
@@ -41,6 +58,14 @@ const iconBadgeStyle = (bg, color) => ({
   justifyContent: "center",
   flexShrink: 0,
 });
+
+const tooltipStyle = {
+  backgroundColor: "#0f172a",
+  border: "1px solid rgba(148, 163, 184, 0.25)",
+  borderRadius: "10px",
+  color: "#f8fafc",
+  fontSize: "0.84rem",
+};
 
 export default function Analytics() {
   const [data, setData] = useState(null);
@@ -145,14 +170,22 @@ export default function Analytics() {
   }
 
   const { totals, branch_volume, monthly_flow, top_customers, last_synced } = data;
-  const maxBranchVol = Math.max(
-    ...branch_volume.map((b) => Number(b.total_volume) || 0),
-    1
-  );
   const maxCustomerVol = Math.max(
     ...top_customers.map((c) => Number(c.total_volume) || 0),
     1
   );
+
+  const branchChartData = branch_volume.map((b) => ({
+    name: b.branch_name,
+    volume: Number(b.total_volume) || 0,
+    txns: b.txn_count,
+  }));
+
+  const monthlyChartData = monthly_flow.map((m) => ({
+    label: `${String(m.month_name).slice(0, 3)} ${m.year_num}`,
+    net_flow: Number(m.net_flow) || 0,
+    txns: m.txn_count,
+  }));
 
   return (
     <div style={{ padding: "2rem", color: "#f8fafc", maxWidth: "1200px" }}>
@@ -219,29 +252,29 @@ export default function Analytics() {
               <Download size={15} />
               <span>Export CSV</span>
             </button>
-          <button
-            type="button"
-            onClick={handleRunEtl}
-            disabled={syncing}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.5rem",
-              padding: "0.6rem 1.05rem",
-              borderRadius: "10px",
-              border: "1px solid rgba(59, 130, 246, 0.45)",
-              background: syncing
-                ? "rgba(37, 99, 235, 0.25)"
-                : "linear-gradient(135deg, #2563eb, #1d4ed8)",
-              color: "#f8fafc",
-              fontSize: "0.86rem",
-              fontWeight: 600,
-              cursor: syncing ? "not-allowed" : "pointer",
-            }}
-          >
-            <RefreshCw size={15} />
-            <span>{syncing ? "Syncing ETL..." : "Run ETL Now"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleRunEtl}
+              disabled={syncing}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.6rem 1.05rem",
+                borderRadius: "10px",
+                border: "1px solid rgba(59, 130, 246, 0.45)",
+                background: syncing
+                  ? "rgba(37, 99, 235, 0.25)"
+                  : "linear-gradient(135deg, #2563eb, #1d4ed8)",
+                color: "#f8fafc",
+                fontSize: "0.86rem",
+                fontWeight: 600,
+                cursor: syncing ? "not-allowed" : "pointer",
+              }}
+            >
+              <RefreshCw size={15} />
+              <span>{syncing ? "Syncing ETL..." : "Run ETL Now"}</span>
+            </button>
           </div>
           {syncMessage && (
             <span
@@ -317,7 +350,7 @@ export default function Analytics() {
         </div>
       </div>
 
-      {/* Middle Grid: Branch Volume & Monthly Net Flow */}
+      {/* Interactive Recharts Grid */}
       <div
         style={{
           display: "grid",
@@ -326,7 +359,7 @@ export default function Analytics() {
           marginBottom: "1.5rem",
         }}
       >
-        {/* Volume by Branch */}
+        {/* Volume by Branch BarChart */}
         <div style={cardStyle}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", marginBottom: "1.1rem" }}>
             <Building2 size={18} color="#60a5fa" />
@@ -334,39 +367,23 @@ export default function Analytics() {
               Volume by Branch
             </h2>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.95rem" }}>
-            {branch_volume.map((b, i) => {
-              const pct = Math.max(((Number(b.total_volume) || 0) / maxBranchVol) * 100, 4);
-              return (
-                <div key={i}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.88rem", marginBottom: "0.35rem" }}>
-                    <span style={{ color: "#e2e8f0", fontWeight: 500 }}>
-                      {b.branch_name}
-                      <span style={{ color: "#64748b", fontWeight: 400, marginLeft: "0.45rem" }}>
-                        ({b.txn_count} txns)
-                      </span>
-                    </span>
-                    <span style={{ color: "#93c5fd", fontWeight: 600 }}>
-                      {formatINR(b.total_volume)}
-                    </span>
-                  </div>
-                  <div style={{ height: 8, borderRadius: "999px", background: "rgba(30, 41, 59, 0.9)", overflow: "hidden" }}>
-                    <div
-                      style={{
-                        width: `${pct}%`,
-                        height: "100%",
-                        borderRadius: "999px",
-                        background: "linear-gradient(90deg, #2563eb, #38bdf8)",
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div style={{ width: "100%", height: 240 }}>
+            <ResponsiveContainer>
+              <BarChart data={branchChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.12)" />
+                <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} />
+                <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={formatCompactINR} tickLine={false} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(value) => [formatINR(value), "Volume"]}
+                />
+                <Bar dataKey="volume" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Monthly Net Flow */}
+        {/* Monthly Net Flow AreaChart */}
         <div style={cardStyle}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", marginBottom: "1.1rem" }}>
             <Calendar size={18} color="#34d399" />
@@ -374,37 +391,32 @@ export default function Analytics() {
               Monthly Net Flow
             </h2>
           </div>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.16)", color: "#64748b", textAlign: "left" }}>
-                <th style={{ padding: "0.55rem 0", fontWeight: 500 }}>Month</th>
-                <th style={{ padding: "0.55rem 0", fontWeight: 500, textAlign: "right" }}>Txns</th>
-                <th style={{ padding: "0.55rem 0", fontWeight: 500, textAlign: "right" }}>Net Flow</th>
-              </tr>
-            </thead>
-            <tbody>
-              {monthly_flow.map((m, i) => (
-                <tr key={i} style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.08)" }}>
-                  <td style={{ padding: "0.7rem 0", color: "#e2e8f0", fontWeight: 500 }}>
-                    {m.month_name} {m.year_num}
-                  </td>
-                  <td style={{ padding: "0.7rem 0", color: "#94a3b8", textAlign: "right" }}>
-                    {m.txn_count}
-                  </td>
-                  <td
-                    style={{
-                      padding: "0.7rem 0",
-                      textAlign: "right",
-                      fontWeight: 600,
-                      color: m.net_flow >= 0 ? "#34d399" : "#f87171",
-                    }}
-                  >
-                    {formatINR(m.net_flow)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div style={{ width: "100%", height: 240 }}>
+            <ResponsiveContainer>
+              <AreaChart data={monthlyChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="netFlowGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.12)" />
+                <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} tickLine={false} />
+                <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={formatCompactINR} tickLine={false} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(value) => [formatINR(value), "Net Flow"]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="net_flow"
+                  stroke="#34d399"
+                  strokeWidth={2}
+                  fill="url(#netFlowGrad)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </div>
 
