@@ -151,8 +151,61 @@ def run_etl_now(_admin: dict = Depends(require_admin)):
             detail=f"ETL failed (exit {result.returncode}): {result.stderr.strip()[:300]}",
         )
 
+    actor = _admin.get("email") or _admin.get("sub") or "admin"
+    log_audit_event(actor, "MANUAL_ETL_RUN", f"ETL succeeded at {timestamp}")
     return {
         "status": "success",
         "last_synced": get_last_synced(),
         "output": result.stdout.strip()[-500:],
     }
+
+def ensure_audit_table():
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS public.audit_logs (
+                log_id SERIAL PRIMARY KEY,
+                actor_email TEXT NOT NULL,
+                action TEXT NOT NULL,
+                details TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            """
+        )
+        conn.commit()
+
+
+def log_audit_event(actor_email: str, action: str, details: str = ""):
+    try:
+        ensure_audit_table()
+        with get_conn() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.audit_logs (actor_email, action, details)
+                VALUES (%s, %s, %s);
+                """,
+                (actor_email, action, details),
+            )
+            conn.commit()
+    except Exception:
+        pass
+
+
+@router.get("/audit-logs")
+def get_audit_logs(
+    limit: int = Query(default=15, ge=1, le=100),
+    _admin: dict = Depends(require_admin),
+):
+    ensure_audit_table()
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT log_id, actor_email, action, details, created_at
+            FROM public.audit_logs
+            ORDER BY created_at DESC
+            LIMIT %s;
+            """,
+            (limit,),
+        )
+        rows = cur.fetchall()
+    return {"logs": rows}

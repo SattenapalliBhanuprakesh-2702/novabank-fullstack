@@ -69,6 +69,7 @@ const tooltipStyle = {
 
 export default function Analytics() {
   const [data, setData] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [topLimit, setTopLimit] = useState(5);
   const [dateDays, setDateDays] = useState(0);
   const [txnType, setTxnType] = useState("ALL");
@@ -99,9 +100,21 @@ export default function Analytics() {
       .finally(() => setLoading(false));
   }, []);
 
+  const fetchAuditLogs = useCallback(() => {
+    fetch(`${API_BASE}/analytics/audit-logs?limit=10`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("novabank_token") || ""}`,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : { logs: [] }))
+      .then((json) => setAuditLogs(json.logs || []))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetchSummary(topLimit, dateDays, txnType);
-  }, [topLimit, dateDays, txnType, fetchSummary]);
+    fetchAuditLogs();
+  }, [topLimit, dateDays, txnType, fetchSummary, fetchAuditLogs]);
 
   const handleRunEtl = async () => {
     setSyncing(true);
@@ -119,6 +132,7 @@ export default function Analytics() {
       }
       setSyncMessage("ETL sync complete — warehouse updated.");
       fetchSummary(topLimit, dateDays, txnType);
+      fetchAuditLogs();
     } catch (err) {
       setSyncMessage(`Sync error: ${err.message}`);
     } finally {
@@ -539,6 +553,37 @@ export default function Analytics() {
             );
           })}
         </div>
+      </div>
+
+      {/* Recent Security Audit Logs */}
+      <div style={{ ...cardStyle, marginTop: "1.5rem" }}>
+        <h2 style={{ fontSize: "1.05rem", fontWeight: 600, margin: "0 0 1rem 0" }}>
+          Recent Admin Audit Logs
+        </h2>
+        {auditLogs.length === 0 ? (
+          <p style={{ color: "#64748b", fontSize: "0.86rem", margin: 0 }}>
+            No admin audit events recorded yet. Click <strong>Run ETL Now</strong> to log your first event.
+          </p>
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+            <thead>
+              <tr style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.16)", color: "#64748b", textAlign: "left" }}>
+                <th style={{ padding: "0.5rem 0" }}>Action</th>
+                <th style={{ padding: "0.5rem 0" }}>Actor</th>
+                <th style={{ padding: "0.5rem 0" }}>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {auditLogs.map((log) => (
+                <tr key={log.log_id} style={{ borderBottom: "1px solid rgba(148, 163, 184, 0.08)" }}>
+                  <td style={{ padding: "0.6rem 0", color: "#60a5fa", fontWeight: 600 }}>{log.action}</td>
+                  <td style={{ padding: "0.6rem 0", color: "#e2e8f0" }}>{log.actor_email}</td>
+                  <td style={{ padding: "0.6rem 0", color: "#94a3b8" }}>{log.details}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );
