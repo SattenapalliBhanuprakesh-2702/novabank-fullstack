@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   Building2,
   Calendar,
+  RefreshCw,
   TrendingUp,
   Users,
   Wallet,
@@ -44,17 +45,21 @@ export default function Analytics() {
   const [data, setData] = useState(null);
   const [topLimit, setTopLimit] = useState(5);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const fetchSummary = useCallback((limit) => {
     setLoading(true);
-    fetch(`${API_BASE}/analytics/summary?limit=${topLimit}`, {
+    fetch(`${API_BASE}/analytics/summary?limit=${limit}`, {
       headers: {
         Authorization: `Bearer ${localStorage.getItem("novabank_token") || ""}`,
       },
     })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) throw new Error("Admin access required");
+        if (res.status === 401 || res.status === 403) {
+          throw new Error("Admin access required");
+        }
         if (!res.ok) throw new Error("Failed to load analytics data");
         return res.json();
       })
@@ -64,7 +69,34 @@ export default function Analytics() {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [topLimit]);
+  }, []);
+
+  useEffect(() => {
+    fetchSummary(topLimit);
+  }, [topLimit, fetchSummary]);
+
+  const handleRunEtl = async () => {
+    setSyncing(true);
+    setSyncMessage("");
+    try {
+      const res = await fetch(`${API_BASE}/analytics/run-etl`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("novabank_token") || ""}`,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.detail || "ETL run failed");
+      }
+      setSyncMessage("ETL sync complete — warehouse updated.");
+      fetchSummary(topLimit);
+    } catch (err) {
+      setSyncMessage(`Sync error: ${err.message}`);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -91,7 +123,7 @@ export default function Analytics() {
     );
   }
 
-  const { totals, branch_volume, monthly_flow, top_customers } = data;
+  const { totals, branch_volume, monthly_flow, top_customers, last_synced } = data;
   const maxBranchVol = Math.max(
     ...branch_volume.map((b) => Number(b.total_volume) || 0),
     1
@@ -104,33 +136,81 @@ export default function Analytics() {
   return (
     <div style={{ padding: "2rem", color: "#f8fafc", maxWidth: "1200px" }}>
       {/* Header */}
-      <div style={{ marginBottom: "1.75rem" }}>
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.45rem",
-            padding: "0.3rem 0.75rem",
-            borderRadius: "999px",
-            background: "rgba(59, 130, 246, 0.14)",
-            border: "1px solid rgba(59, 130, 246, 0.3)",
-            color: "#60a5fa",
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            letterSpacing: "0.04em",
-            textTransform: "uppercase",
-            marginBottom: "0.65rem",
-          }}
-        >
-          <Activity size={13} />
-          <span>Data Warehouse &middot; Admin Only</span>
+      <div
+        style={{
+          marginBottom: "1.75rem",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: "1rem",
+        }}
+      >
+        <div>
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              padding: "0.3rem 0.75rem",
+              borderRadius: "999px",
+              background: "rgba(59, 130, 246, 0.14)",
+              border: "1px solid rgba(59, 130, 246, 0.3)",
+              color: "#60a5fa",
+              fontSize: "0.75rem",
+              fontWeight: 600,
+              letterSpacing: "0.04em",
+              textTransform: "uppercase",
+              marginBottom: "0.65rem",
+            }}
+          >
+            <Activity size={13} />
+            <span>Data Warehouse &middot; Admin Only</span>
+          </div>
+          <h1 style={{ fontSize: "1.9rem", fontWeight: 700, margin: 0 }}>
+            Warehouse Analytics
+          </h1>
+          <p style={{ color: "#94a3b8", marginTop: "0.35rem", fontSize: "0.92rem" }}>
+            NovaBank Star Schema (<code>dw</code>) &middot;{" "}
+            {last_synced ? `Last synced: ${last_synced}` : "Auto-refresh daily at 12:00 AM IST"}
+          </p>
         </div>
-        <h1 style={{ fontSize: "1.9rem", fontWeight: 700, margin: 0 }}>
-          Warehouse Analytics
-        </h1>
-        <p style={{ color: "#94a3b8", marginTop: "0.35rem", fontSize: "0.92rem" }}>
-          NovaBank Star Schema (<code>dw</code>) &middot; Automated daily refresh at 12:00 AM IST
-        </p>
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.4rem" }}>
+          <button
+            type="button"
+            onClick={handleRunEtl}
+            disabled={syncing}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              padding: "0.6rem 1.05rem",
+              borderRadius: "10px",
+              border: "1px solid rgba(59, 130, 246, 0.45)",
+              background: syncing
+                ? "rgba(37, 99, 235, 0.25)"
+                : "linear-gradient(135deg, #2563eb, #1d4ed8)",
+              color: "#f8fafc",
+              fontSize: "0.86rem",
+              fontWeight: 600,
+              cursor: syncing ? "not-allowed" : "pointer",
+            }}
+          >
+            <RefreshCw size={15} />
+            <span>{syncing ? "Syncing ETL..." : "Run ETL Now"}</span>
+          </button>
+          {syncMessage && (
+            <span
+              style={{
+                fontSize: "0.78rem",
+                color: syncMessage.startsWith("Sync error") ? "#fca5a5" : "#34d399",
+              }}
+            >
+              {syncMessage}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}
