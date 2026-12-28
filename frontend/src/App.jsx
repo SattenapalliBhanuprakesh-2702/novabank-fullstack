@@ -30,7 +30,7 @@ function AppShell() {
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
 
       <main className="main-area">
-        {activePage === "analytics" ? (
+        {isAdmin && activePage === "analytics" ? (
           <Analytics />
         ) : isAdmin ? (
           <AdminDashboard activeTab={activePage} />

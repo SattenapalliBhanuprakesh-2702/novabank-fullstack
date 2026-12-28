@@ -13,7 +13,6 @@ import { useAuth } from "../context/AuthContext";
 const CUSTOMER_LINKS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transfers", label: "Move Money", icon: ArrowLeftRight },
-  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "profile", label: "My Profile", icon: User },
 ];
 
