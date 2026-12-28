@@ -33,3 +33,18 @@ A production-style full-stack banking application built with **FastAPI**, **Post
 | **Beneficiaries** | `GET /me/beneficiaries`, `POST /me/beneficiaries`, `DELETE /me/beneficiaries/{id}` |
 | **Profile & Auth** | `GET/PUT /me/profile`, `POST /me/change-password`, `POST /me/email/request-otp` |
 | **Admin** | `GET /admin/overview`, `GET /admin/customers`, `GET /admin/accounts`, `POST /admin/accounts`, `PATCH /admin/accounts/{id}/status`, `GET /admin/audit-logs` |
+
+## Data Warehouse & Automated ETL Pipeline
+
+NovaBank includes a zero-extra-cost analytical **Star Schema** (`dw` schema) inside the same PostgreSQL RDS instance (`banking_oltp`), populated by an idempotent Python ETL pipeline.
+
+- **Schema (`backend/dw_schema.sql`):**
+  - Dimensions: `dw.dim_date`, `dw.dim_branch`, `dw.dim_customer`, `dw.dim_account`
+  - Fact Table: `dw.fact_transactions` (with calculated `signed_amount` for inflow/outflow analysis)
+- **Pipeline (`backend/etl_pipeline.py`):**
+  - Extracts from `public` OLTP tables (`branches`, `customers`, `accounts`, `transactions`)
+  - Transforms/standardizes casing, handles nulls, maps surrogate keys, and generates date attributes
+  - Loads idempotently using `ON CONFLICT ... DO UPDATE` upserts
+- **Scheduling:**
+  - Automated via EC2 `cron` to run daily at **12:00 AM IST (18:30 UTC)**
+  - Logs to `~/novabank-etl.log`
