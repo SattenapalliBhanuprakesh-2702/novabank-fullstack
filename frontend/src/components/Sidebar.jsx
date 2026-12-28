@@ -60,7 +60,8 @@ export default function Sidebar({ activePage, onNavigate }) {
               </button>
             );
           })}
-        </nav>
+          <a href="/analytics" className="block px-4 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-600">Analytics</a>
+      </nav>
       </div>
 
       <div className="sidebar-footer">

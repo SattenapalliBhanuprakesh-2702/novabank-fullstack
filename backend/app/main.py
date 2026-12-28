@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import get_conn
-from app.routers import admin, auth, customer, otp, profile, transfers
+from app.routers import analytics, admin, auth, customer, otp, profile, transfers
 
 app = FastAPI(title="NovaBank Full-Stack API", version="3.0.0")
 
@@ -31,3 +31,4 @@ app.include_router(admin.router)
 app.include_router(transfers.router)
 app.include_router(profile.router)
 app.include_router(otp.router)
+app.include_router(analytics.router)
