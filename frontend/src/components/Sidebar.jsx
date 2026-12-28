@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  BarChart3,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
@@ -12,12 +13,14 @@ import { useAuth } from "../context/AuthContext";
 const CUSTOMER_LINKS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transfers", label: "Move Money", icon: ArrowLeftRight },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "profile", label: "My Profile", icon: User },
 ];
 
 const ADMIN_LINKS = [
   { id: "overview", label: "Bank Overview", icon: LayoutDashboard },
   { id: "customers", label: "Customers & Accounts", icon: Users },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 export default function Sidebar({ activePage, onNavigate }) {
@@ -60,8 +63,7 @@ export default function Sidebar({ activePage, onNavigate }) {
               </button>
             );
           })}
-          <a href="/#/analytics" className="block px-4 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-600">Analytics</a>
-      </nav>
+        </nav>
       </div>
 
       <div className="sidebar-footer">

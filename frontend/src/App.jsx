@@ -7,6 +7,7 @@ import CustomerDashboard from "./pages/CustomerDashboard";
 import Transfers from "./pages/Transfers";
 import Profile from "./pages/Profile";
 import AdminDashboard from "./pages/AdminDashboard";
+import Analytics from "./pages/Analytics";
 
 function AppShell() {
   const { user } = useAuth();
@@ -29,7 +30,9 @@ function AppShell() {
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
 
       <main className="main-area">
-        {isAdmin ? (
+        {activePage === "analytics" ? (
+          <Analytics />
+        ) : isAdmin ? (
           <AdminDashboard activeTab={activePage} />
         ) : activePage === "transfers" ? (
           <Transfers onComplete={() => setActivePage("overview")} />
